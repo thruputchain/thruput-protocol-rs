@@ -43,7 +43,7 @@ impl OperatorReadiness {
     // not yet able to serve its role
     pub const OPERATOR_STARTING: Self = Self(0);
     pub const OPERATOR_READY: Self = Self(1);
-    // was ready and is not (see detail); unused by coordinators in v2
+    // was ready and is not (see detail); unused by coordinators in Operator1
     pub const OPERATOR_NOT_READY: Self = Self(2);
 }
 
