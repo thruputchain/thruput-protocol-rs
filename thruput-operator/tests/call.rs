@@ -38,7 +38,7 @@ fn status() -> OperatorStatus {
         process_name: text("coordinator"),
         build_version: text("1.2.3"),
         build_commit: text("abcdef0"),
-        protocol_token: text("hogp/0123456789abcd"),
+        protocol_token: text("hogp/0123456789abcde"),
         network_hash: Some([0x41; 32]),
         readiness: OperatorReadiness::OPERATOR_READY,
         readiness_detail: text(""),
