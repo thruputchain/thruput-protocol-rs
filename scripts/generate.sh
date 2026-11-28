@@ -221,6 +221,14 @@ for view in "${views[@]}"; do
   generate_rpc "protocol/${view}" "thruput-view"
 done
 
+operators=(
+  operator.x
+)
+
+for op in "${operators[@]}"; do
+  generate_rpc "protocol/${op}" "thruput-operator"
+done
+
 if [[ $out != . ]]; then
   exit 0
 fi

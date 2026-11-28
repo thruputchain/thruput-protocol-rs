@@ -43,6 +43,7 @@ readonly CRATES=(
   thruput-indexer
   thruput-db-gateway
   thruput-view
+  thruput-operator
   thruput-spec
 )
 

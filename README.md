@@ -18,6 +18,7 @@ definitions.
 | `thruput-indexer` | Indexer RPC bindings |
 | `thruput-db-gateway` | Database read-gateway RPC bindings |
 | `thruput-view` | Read-only view invocation RPC bindings |
+| `thruput-operator` | Operator status RPC bindings |
 
 Every crate shares one version and is published on crates.io. The bindings
 encode with [`thruput-xdrs`] (imported as `xdrs`), and the RPC crates build

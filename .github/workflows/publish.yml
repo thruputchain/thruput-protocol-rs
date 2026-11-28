@@ -60,6 +60,7 @@ env:
     thruput-indexer
     thruput-db-gateway
     thruput-view
+    thruput-operator
 
 permissions:
   contents: read
