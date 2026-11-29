@@ -126,9 +126,12 @@ impl TimePoint {
     }
 
     /// The time from `earlier` to `self`, or [`TimeSpan::ZERO`] if `earlier`
-    /// is in fact later.
+    /// is in fact later: for the time left before a deadline, say, which is
+    /// none once it has passed.
     ///
-    /// The same as `self - earlier`.
+    /// `self - earlier` panics instead when `earlier` is later, and
+    /// [`checked_duration_since`](Self::checked_duration_since) returns
+    /// `None`.
     pub fn duration_since(self, earlier: TimePoint) -> TimeSpan {
         TimeSpan::new((*self).saturating_sub(*earlier))
     }
@@ -280,7 +283,8 @@ impl Sub<TimePoint> for TimePoint {
     type Output = TimeSpan;
 
     fn sub(self, rhs: TimePoint) -> TimeSpan {
-        self.duration_since(rhs)
+        self.checked_duration_since(rhs)
+            .expect("overflow when subtracting timepoints")
     }
 }
 
@@ -600,7 +604,7 @@ mod tests {
     }
 
     #[test]
-    fn timepoint_difference_saturates_at_zero() {
+    fn timepoint_difference_and_its_forms() {
         let start = timepoint(100);
         let end = timepoint(250);
         assert_eq!(end - start, 150 * TICK);
@@ -610,9 +614,20 @@ mod tests {
         assert_eq!(end.duration_since(start), 150 * TICK);
         assert_eq!(end.checked_duration_since(start), Some(150 * TICK));
 
-        assert_eq!(start - end, TimeSpan::ZERO);
         assert_eq!(start.duration_since(end), TimeSpan::ZERO);
         assert_eq!(start.checked_duration_since(end), None);
+    }
+
+    #[test]
+    #[should_panic(expected = "overflow when subtracting timepoints")]
+    fn subtracting_a_later_timepoint_panics() {
+        let _ = timepoint(100) - timepoint(250);
+    }
+
+    #[test]
+    #[should_panic(expected = "overflow when subtracting timepoints")]
+    fn subtracting_a_later_timepoint_by_reference_panics() {
+        let _ = &timepoint(100) - &timepoint(250);
     }
 
     #[test]

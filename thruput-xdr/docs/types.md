@@ -35,6 +35,7 @@ let now = TimePoint::UNIX_EPOCH + TimeSpan::from_secs(1_700_000_000);
 let deadline = now + TimeSpan::from_days(7);
 assert!(now < deadline);
 assert_eq!(deadline - now, TimeSpan::from_hours(7 * 24));
+assert_eq!(now.duration_since(deadline), TimeSpan::ZERO);
 assert_eq!(now.checked_duration_since(deadline), None);
 assert_eq!(format!("{now:?}"), "TimePoint(2023-11-14T22:13:20Z)");
 assert_eq!(format!("{:?}", deadline - now), "TimeSpan(604800s)");
@@ -55,10 +56,13 @@ integer primitives do not: a deadline that silently wrapped into the past
 would be a security bug in a contract. The `checked_*` methods (and, on
 `TimePoint`, the `saturating_*` methods) handle the edge without panicking.
 
-Subtracting one timepoint from another saturates to [`TimeSpan::ZERO`] when
-the right-hand side is later, as `std::time::Instant` does; use
-[`TimePoint::checked_duration_since`] to detect that case. Subtracting one
-height from another is a plain signed difference.
+Subtracting a later timepoint from an earlier one panics too, rather than
+saturating as `std::time::Instant` does. So an age check such as
+`now - observed <= max_age` rejects an observation from the future instead
+of reading it as fresh. [`TimePoint::duration_since`] is the saturating
+form, for the time left before a deadline, and
+[`TimePoint::checked_duration_since`] returns `None` when the argument is
+later. Subtracting one height from another is a plain signed difference.
 
 `Debug` prints a timepoint as an RFC 3339 UTC timestamp, and a span as
 [`core::time::Duration`] prints, rather than as a bare count of the unit.
