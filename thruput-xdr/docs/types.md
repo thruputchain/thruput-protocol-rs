@@ -35,6 +35,9 @@ let now = TimePoint::UNIX_EPOCH + TimeSpan::from_secs(1_700_000_000);
 let deadline = now + TimeSpan::from_days(7);
 assert!(now < deadline);
 assert_eq!(deadline - now, TimeSpan::from_hours(7 * 24));
+assert_eq!(now.checked_duration_since(deadline), None);
+assert_eq!(format!("{now:?}"), "TimePoint(2023-11-14T22:13:20Z)");
+assert_eq!(format!("{:?}", deadline - now), "TimeSpan(604800s)");
 
 let height = BlockHeight::new(1_000);
 let expiry = height + 100;
@@ -56,3 +59,6 @@ Subtracting one timepoint from another saturates to [`TimeSpan::ZERO`] when
 the right-hand side is later, as `std::time::Instant` does; use
 [`TimePoint::checked_duration_since`] to detect that case. Subtracting one
 height from another is a plain signed difference.
+
+`Debug` prints a timepoint as an RFC 3339 UTC timestamp, and a span as
+[`core::time::Duration`] prints, rather than as a bare count of the unit.

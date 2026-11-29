@@ -41,8 +41,8 @@ use impls::*;
 // `Copy` for the newtypes over a single integer.
 mod copy;
 
-// Arithmetic on `TimePoint`, `TimeSpan` and `BlockHeight`; the methods
-// surface on the types themselves.
+// Arithmetic on `TimePoint`, `TimeSpan` and `BlockHeight`, and the `Debug`
+// forms of the time types; the methods surface on the types themselves.
 mod time;
 
 /// Contract deployment, execution, and interface management.
