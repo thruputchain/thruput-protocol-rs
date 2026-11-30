@@ -361,13 +361,13 @@ impl Mul<TimeSpan> for u64 {
 
 impl BlockHeight {
     /// `self + blocks`, or `None` on overflow.
-    pub fn checked_add(&self, blocks: i64) -> Option<BlockHeight> {
-        (**self).checked_add(blocks).map(BlockHeight::new)
+    pub fn checked_add(self, blocks: i64) -> Option<BlockHeight> {
+        (*self).checked_add(blocks).map(BlockHeight::new)
     }
 
     /// `self - blocks`, or `None` on overflow.
-    pub fn checked_sub(&self, blocks: i64) -> Option<BlockHeight> {
-        (**self).checked_sub(blocks).map(BlockHeight::new)
+    pub fn checked_sub(self, blocks: i64) -> Option<BlockHeight> {
+        (*self).checked_sub(blocks).map(BlockHeight::new)
     }
 
     /// The blocks from `earlier` to `self`: negative if `earlier` is in fact
@@ -375,7 +375,7 @@ impl BlockHeight {
     ///
     /// The same as `self - earlier`. Panics if the difference overflows
     /// `i64`; see [`checked_blocks_since`](Self::checked_blocks_since).
-    pub fn blocks_since(&self, earlier: &BlockHeight) -> i64 {
+    pub fn blocks_since(self, earlier: BlockHeight) -> i64 {
         match self.checked_blocks_since(earlier) {
             Some(blocks) => blocks,
             None => panic!("overflow when subtracting block heights"),
@@ -384,12 +384,12 @@ impl BlockHeight {
 
     /// The blocks from `earlier` to `self`, or `None` if the difference
     /// overflows `i64`.
-    pub fn checked_blocks_since(&self, earlier: &BlockHeight) -> Option<i64> {
-        (**self).checked_sub(**earlier)
+    pub fn checked_blocks_since(self, earlier: BlockHeight) -> Option<i64> {
+        (*self).checked_sub(*earlier)
     }
 }
 
-impl Add<i64> for &BlockHeight {
+impl Add<i64> for BlockHeight {
     type Output = BlockHeight;
 
     fn add(self, rhs: i64) -> BlockHeight {
@@ -398,21 +398,21 @@ impl Add<i64> for &BlockHeight {
     }
 }
 
-impl Add<i64> for BlockHeight {
+impl Add<i64> for &BlockHeight {
     type Output = BlockHeight;
 
     fn add(self, rhs: i64) -> BlockHeight {
-        <&BlockHeight as Add<i64>>::add(&self, rhs)
+        *self + rhs
     }
 }
 
 impl AddAssign<i64> for BlockHeight {
     fn add_assign(&mut self, rhs: i64) {
-        *self = <&BlockHeight as Add<i64>>::add(self, rhs);
+        *self = *self + rhs;
     }
 }
 
-impl Sub<i64> for &BlockHeight {
+impl Sub<i64> for BlockHeight {
     type Output = BlockHeight;
 
     fn sub(self, rhs: i64) -> BlockHeight {
@@ -421,41 +421,17 @@ impl Sub<i64> for &BlockHeight {
     }
 }
 
-impl Sub<i64> for BlockHeight {
+impl Sub<i64> for &BlockHeight {
     type Output = BlockHeight;
 
     fn sub(self, rhs: i64) -> BlockHeight {
-        <&BlockHeight as Sub<i64>>::sub(&self, rhs)
+        *self - rhs
     }
 }
 
 impl SubAssign<i64> for BlockHeight {
     fn sub_assign(&mut self, rhs: i64) {
-        *self = <&BlockHeight as Sub<i64>>::sub(self, rhs);
-    }
-}
-
-impl Sub<&BlockHeight> for &BlockHeight {
-    type Output = i64;
-
-    fn sub(self, rhs: &BlockHeight) -> i64 {
-        self.blocks_since(rhs)
-    }
-}
-
-impl Sub<BlockHeight> for &BlockHeight {
-    type Output = i64;
-
-    fn sub(self, rhs: BlockHeight) -> i64 {
-        self.blocks_since(&rhs)
-    }
-}
-
-impl Sub<&BlockHeight> for BlockHeight {
-    type Output = i64;
-
-    fn sub(self, rhs: &BlockHeight) -> i64 {
-        self.blocks_since(rhs)
+        *self = *self - rhs;
     }
 }
 
@@ -463,7 +439,31 @@ impl Sub<BlockHeight> for BlockHeight {
     type Output = i64;
 
     fn sub(self, rhs: BlockHeight) -> i64 {
-        self.blocks_since(&rhs)
+        self.blocks_since(rhs)
+    }
+}
+
+impl Sub<&BlockHeight> for BlockHeight {
+    type Output = i64;
+
+    fn sub(self, rhs: &BlockHeight) -> i64 {
+        self - *rhs
+    }
+}
+
+impl Sub<BlockHeight> for &BlockHeight {
+    type Output = i64;
+
+    fn sub(self, rhs: BlockHeight) -> i64 {
+        *self - rhs
+    }
+}
+
+impl Sub<&BlockHeight> for &BlockHeight {
+    type Output = i64;
+
+    fn sub(self, rhs: &BlockHeight) -> i64 {
+        *self - *rhs
     }
 }
 
@@ -730,10 +730,10 @@ mod tests {
         assert_eq!(later - &earlier, 150);
         assert_eq!(&later - earlier, 150);
         assert_eq!(later - earlier, 150);
-        assert_eq!(later.blocks_since(&earlier), 150);
+        assert_eq!(later.blocks_since(earlier), 150);
         assert_eq!(&earlier - &later, -150);
-        assert_eq!(earlier.checked_blocks_since(&later), Some(-150));
-        assert_eq!(height(i64::MAX).checked_blocks_since(&height(-1)), None);
+        assert_eq!(earlier.checked_blocks_since(later), Some(-150));
+        assert_eq!(height(i64::MAX).checked_blocks_since(height(-1)), None);
     }
 
     #[test]
