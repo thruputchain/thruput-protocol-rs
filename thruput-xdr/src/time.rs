@@ -1,7 +1,9 @@
-//! Arithmetic on `TimePoint`, `TimeSpan` and `BlockHeight`. The rules are
-//! documented, with an example, in `docs/types.md`, which renders as the
-//! `types` module documentation; this module is private.
+//! Arithmetic on `TimePoint`, `TimeSpan` and `BlockHeight`, and the `Debug`
+//! forms of the two time types. The rules are documented, with an example, in
+//! `docs/types.md`, which renders as the `types` module documentation; this
+//! module is private.
 
+use core::fmt;
 use core::ops::{Add, AddAssign, Mul, Sub, SubAssign};
 use core::time::Duration;
 
@@ -95,18 +97,18 @@ impl TimePoint {
     ///
     /// `TimePoint::UNIX_EPOCH + TimeSpan::from_secs(secs)` builds a timepoint
     /// from a Unix seconds value, and
-    /// `t.duration_since(&TimePoint::UNIX_EPOCH)` reads one back.
+    /// `t.duration_since(TimePoint::UNIX_EPOCH)` reads one back.
     pub const UNIX_EPOCH: TimePoint = TimePoint::new(0);
 
     /// `self + span`, or `None` if that is past the end of the
     /// representable range.
-    pub fn checked_add(&self, span: TimeSpan) -> Option<TimePoint> {
-        (**self).checked_add(*span).map(TimePoint::new)
+    pub fn checked_add(self, span: TimeSpan) -> Option<TimePoint> {
+        (*self).checked_add(*span).map(TimePoint::new)
     }
 
     /// `self - span`, or `None` if that is before the Unix epoch.
-    pub fn checked_sub(&self, span: TimeSpan) -> Option<TimePoint> {
-        (**self).checked_sub(*span).map(TimePoint::new)
+    pub fn checked_sub(self, span: TimeSpan) -> Option<TimePoint> {
+        (*self).checked_sub(*span).map(TimePoint::new)
     }
 
     /// `self + span`, or the latest representable timepoint if that
@@ -114,31 +116,118 @@ impl TimePoint {
     ///
     /// The natural form for a deadline that a caller-supplied span may push
     /// past the end of the range: the result then simply reads as "never".
-    pub fn saturating_add(&self, span: TimeSpan) -> TimePoint {
-        TimePoint::new((**self).saturating_add(*span))
+    pub fn saturating_add(self, span: TimeSpan) -> TimePoint {
+        TimePoint::new((*self).saturating_add(*span))
     }
 
     /// `self - span`, or [`TimePoint::UNIX_EPOCH`] if that would precede it.
-    pub fn saturating_sub(&self, span: TimeSpan) -> TimePoint {
-        TimePoint::new((**self).saturating_sub(*span))
+    pub fn saturating_sub(self, span: TimeSpan) -> TimePoint {
+        TimePoint::new((*self).saturating_sub(*span))
     }
 
     /// The time from `earlier` to `self`, or [`TimeSpan::ZERO`] if `earlier`
-    /// is in fact later.
+    /// is in fact later: for the time left before a deadline, say, which is
+    /// none once it has passed.
     ///
-    /// The same as `self - earlier`.
-    pub fn duration_since(&self, earlier: &TimePoint) -> TimeSpan {
-        TimeSpan::new((**self).saturating_sub(**earlier))
+    /// `self - earlier` panics instead when `earlier` is later, and
+    /// [`checked_duration_since`](Self::checked_duration_since) returns
+    /// `None`.
+    pub fn duration_since(self, earlier: TimePoint) -> TimeSpan {
+        TimeSpan::new((*self).saturating_sub(*earlier))
     }
 
     /// The time from `earlier` to `self`, or `None` if `earlier` is in fact
     /// later.
     pub fn checked_duration_since(
-        &self,
-        earlier: &TimePoint,
+        self,
+        earlier: TimePoint,
     ) -> Option<TimeSpan> {
-        (**self).checked_sub(**earlier).map(TimeSpan::new)
+        (*self).checked_sub(*earlier).map(TimeSpan::new)
     }
+}
+
+// TimePoint and TimeSpan carry `#[rust(no_debug)]` in types.x: a derived
+// Debug would print the bare count of the unit, `TimePoint { inner:
+// 1700000000000000000 }`. Types that hold them inherit these forms through
+// their derived Debug implementations.
+
+impl fmt::Debug for TimeSpan {
+    /// The span as [`Duration`] prints it: `TimeSpan(1.5s)`. A precision
+    /// applies as it does to a `Duration`.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_tuple("TimeSpan")
+            .field(&Duration::from(*self))
+            .finish()
+    }
+}
+
+impl fmt::Debug for TimePoint {
+    /// The timepoint as an RFC 3339 UTC timestamp:
+    /// `TimePoint(2023-11-14T22:13:20.5Z)`.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_tuple("TimePoint").field(&Rfc3339(*self)).finish()
+    }
+}
+
+/// Formats a timepoint as an RFC 3339 UTC timestamp, with the fraction of a
+/// second only when it is not zero, and then without trailing zeros. Every
+/// representable timepoint falls in years 1970 to 2554, so the year always
+/// has four digits.
+struct Rfc3339(TimePoint);
+
+impl fmt::Debug for Rfc3339 {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let since_epoch =
+            Duration::from(self.0.duration_since(TimePoint::UNIX_EPOCH));
+        let secs = since_epoch.as_secs();
+        let (year, month, day) = civil_from_days(secs / 86_400);
+        let secs_of_day = secs % 86_400;
+        write!(
+            f,
+            "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}",
+            secs_of_day / 3_600,
+            secs_of_day / 60 % 60,
+            secs_of_day % 60,
+        )?;
+        let mut fraction = since_epoch.subsec_nanos();
+        if fraction != 0 {
+            let mut digits = 9;
+            while fraction % 10 == 0 {
+                fraction /= 10;
+                digits -= 1;
+            }
+            write!(f, ".{fraction:0digits$}")?;
+        }
+        f.write_str("Z")
+    }
+}
+
+/// The Gregorian `(year, month, day)` that is `days` days after 1970-01-01.
+///
+/// Howard Hinnant's `civil_from_days`
+/// (<https://howardhinnant.github.io/date_algorithms.html#civil_from_days>),
+/// in unsigned arithmetic since no timepoint precedes the epoch. It counts
+/// from 0000-03-01, so that a leap day falls at the end of its year and of
+/// its 400-year era.
+fn civil_from_days(days: u64) -> (u64, u64, u64) {
+    let days = days + 719_468;
+    let era = days / 146_097;
+    let day_of_era = days % 146_097;
+    let year_of_era = (day_of_era - day_of_era / 1_460 + day_of_era / 36_524
+        - day_of_era / 146_096)
+        / 365;
+    let day_of_year =
+        day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    // Months counted from March.
+    let month_index = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * month_index + 2) / 5 + 1;
+    let month = if month_index < 10 {
+        month_index + 3
+    } else {
+        month_index - 9
+    };
+    let year = era * 400 + year_of_era + u64::from(month <= 2);
+    (year, month, day)
 }
 
 // The operators. Each by-value impl holds the logic; the forms that take a
@@ -194,7 +283,8 @@ impl Sub<TimePoint> for TimePoint {
     type Output = TimeSpan;
 
     fn sub(self, rhs: TimePoint) -> TimeSpan {
-        self.duration_since(&rhs)
+        self.checked_duration_since(rhs)
+            .expect("overflow when subtracting timepoints")
     }
 }
 
@@ -202,7 +292,7 @@ impl Sub<&TimePoint> for TimePoint {
     type Output = TimeSpan;
 
     fn sub(self, rhs: &TimePoint) -> TimeSpan {
-        self.duration_since(rhs)
+        self - *rhs
     }
 }
 
@@ -210,7 +300,7 @@ impl Sub<TimePoint> for &TimePoint {
     type Output = TimeSpan;
 
     fn sub(self, rhs: TimePoint) -> TimeSpan {
-        self.duration_since(&rhs)
+        *self - rhs
     }
 }
 
@@ -218,7 +308,7 @@ impl Sub<&TimePoint> for &TimePoint {
     type Output = TimeSpan;
 
     fn sub(self, rhs: &TimePoint) -> TimeSpan {
-        self.duration_since(rhs)
+        *self - *rhs
     }
 }
 
@@ -271,13 +361,13 @@ impl Mul<TimeSpan> for u64 {
 
 impl BlockHeight {
     /// `self + blocks`, or `None` on overflow.
-    pub fn checked_add(&self, blocks: i64) -> Option<BlockHeight> {
-        (**self).checked_add(blocks).map(BlockHeight::new)
+    pub fn checked_add(self, blocks: i64) -> Option<BlockHeight> {
+        (*self).checked_add(blocks).map(BlockHeight::new)
     }
 
     /// `self - blocks`, or `None` on overflow.
-    pub fn checked_sub(&self, blocks: i64) -> Option<BlockHeight> {
-        (**self).checked_sub(blocks).map(BlockHeight::new)
+    pub fn checked_sub(self, blocks: i64) -> Option<BlockHeight> {
+        (*self).checked_sub(blocks).map(BlockHeight::new)
     }
 
     /// The blocks from `earlier` to `self`: negative if `earlier` is in fact
@@ -285,7 +375,7 @@ impl BlockHeight {
     ///
     /// The same as `self - earlier`. Panics if the difference overflows
     /// `i64`; see [`checked_blocks_since`](Self::checked_blocks_since).
-    pub fn blocks_since(&self, earlier: &BlockHeight) -> i64 {
+    pub fn blocks_since(self, earlier: BlockHeight) -> i64 {
         match self.checked_blocks_since(earlier) {
             Some(blocks) => blocks,
             None => panic!("overflow when subtracting block heights"),
@@ -294,12 +384,12 @@ impl BlockHeight {
 
     /// The blocks from `earlier` to `self`, or `None` if the difference
     /// overflows `i64`.
-    pub fn checked_blocks_since(&self, earlier: &BlockHeight) -> Option<i64> {
-        (**self).checked_sub(**earlier)
+    pub fn checked_blocks_since(self, earlier: BlockHeight) -> Option<i64> {
+        (*self).checked_sub(*earlier)
     }
 }
 
-impl Add<i64> for &BlockHeight {
+impl Add<i64> for BlockHeight {
     type Output = BlockHeight;
 
     fn add(self, rhs: i64) -> BlockHeight {
@@ -308,21 +398,21 @@ impl Add<i64> for &BlockHeight {
     }
 }
 
-impl Add<i64> for BlockHeight {
+impl Add<i64> for &BlockHeight {
     type Output = BlockHeight;
 
     fn add(self, rhs: i64) -> BlockHeight {
-        <&BlockHeight as Add<i64>>::add(&self, rhs)
+        *self + rhs
     }
 }
 
 impl AddAssign<i64> for BlockHeight {
     fn add_assign(&mut self, rhs: i64) {
-        *self = <&BlockHeight as Add<i64>>::add(self, rhs);
+        *self = *self + rhs;
     }
 }
 
-impl Sub<i64> for &BlockHeight {
+impl Sub<i64> for BlockHeight {
     type Output = BlockHeight;
 
     fn sub(self, rhs: i64) -> BlockHeight {
@@ -331,41 +421,17 @@ impl Sub<i64> for &BlockHeight {
     }
 }
 
-impl Sub<i64> for BlockHeight {
+impl Sub<i64> for &BlockHeight {
     type Output = BlockHeight;
 
     fn sub(self, rhs: i64) -> BlockHeight {
-        <&BlockHeight as Sub<i64>>::sub(&self, rhs)
+        *self - rhs
     }
 }
 
 impl SubAssign<i64> for BlockHeight {
     fn sub_assign(&mut self, rhs: i64) {
-        *self = <&BlockHeight as Sub<i64>>::sub(self, rhs);
-    }
-}
-
-impl Sub<&BlockHeight> for &BlockHeight {
-    type Output = i64;
-
-    fn sub(self, rhs: &BlockHeight) -> i64 {
-        self.blocks_since(rhs)
-    }
-}
-
-impl Sub<BlockHeight> for &BlockHeight {
-    type Output = i64;
-
-    fn sub(self, rhs: BlockHeight) -> i64 {
-        self.blocks_since(&rhs)
-    }
-}
-
-impl Sub<&BlockHeight> for BlockHeight {
-    type Output = i64;
-
-    fn sub(self, rhs: &BlockHeight) -> i64 {
-        self.blocks_since(rhs)
+        *self = *self - rhs;
     }
 }
 
@@ -373,7 +439,31 @@ impl Sub<BlockHeight> for BlockHeight {
     type Output = i64;
 
     fn sub(self, rhs: BlockHeight) -> i64 {
-        self.blocks_since(&rhs)
+        self.blocks_since(rhs)
+    }
+}
+
+impl Sub<&BlockHeight> for BlockHeight {
+    type Output = i64;
+
+    fn sub(self, rhs: &BlockHeight) -> i64 {
+        self - *rhs
+    }
+}
+
+impl Sub<BlockHeight> for &BlockHeight {
+    type Output = i64;
+
+    fn sub(self, rhs: BlockHeight) -> i64 {
+        *self - rhs
+    }
+}
+
+impl Sub<&BlockHeight> for &BlockHeight {
+    type Output = i64;
+
+    fn sub(self, rhs: &BlockHeight) -> i64 {
+        *self - *rhs
     }
 }
 
@@ -514,19 +604,30 @@ mod tests {
     }
 
     #[test]
-    fn timepoint_difference_saturates_at_zero() {
+    fn timepoint_difference_and_its_forms() {
         let start = timepoint(100);
         let end = timepoint(250);
         assert_eq!(end - start, 150 * TICK);
         assert_eq!(&end - &start, 150 * TICK);
         assert_eq!(end - &start, 150 * TICK);
         assert_eq!(&end - start, 150 * TICK);
-        assert_eq!(end.duration_since(&start), 150 * TICK);
-        assert_eq!(end.checked_duration_since(&start), Some(150 * TICK));
+        assert_eq!(end.duration_since(start), 150 * TICK);
+        assert_eq!(end.checked_duration_since(start), Some(150 * TICK));
 
-        assert_eq!(start - end, TimeSpan::ZERO);
-        assert_eq!(start.duration_since(&end), TimeSpan::ZERO);
-        assert_eq!(start.checked_duration_since(&end), None);
+        assert_eq!(start.duration_since(end), TimeSpan::ZERO);
+        assert_eq!(start.checked_duration_since(end), None);
+    }
+
+    #[test]
+    #[should_panic(expected = "overflow when subtracting timepoints")]
+    fn subtracting_a_later_timepoint_panics() {
+        let _ = timepoint(100) - timepoint(250);
+    }
+
+    #[test]
+    #[should_panic(expected = "overflow when subtracting timepoints")]
+    fn subtracting_a_later_timepoint_by_reference_panics() {
+        let _ = &timepoint(100) - &timepoint(250);
     }
 
     #[test]
@@ -555,6 +656,43 @@ mod tests {
     )]
     fn timepoint_sub_before_epoch_panics() {
         let _ = TimePoint::UNIX_EPOCH - TICK;
+    }
+
+    /// Walks every day a timepoint can fall on and checks that each date
+    /// follows the one before it in the Gregorian calendar, which is
+    /// independent of how `civil_from_days` computes them.
+    #[test]
+    fn every_representable_day_follows_the_one_before() {
+        fn days_in(year: u64, month: u64) -> u64 {
+            let leap = year.is_multiple_of(4)
+                && (!year.is_multiple_of(100) || year.is_multiple_of(400));
+            match month {
+                2 if leap => 29,
+                2 => 28,
+                4 | 6 | 9 | 11 => 30,
+                _ => 31,
+            }
+        }
+
+        let last_day = u64::MAX / TICKS_PER_SEC / 86_400;
+        let mut date = (1970, 1, 1);
+        assert_eq!(civil_from_days(0), date);
+        for days in 1..=last_day {
+            let (year, month, day) = date;
+            date = if day < days_in(year, month) {
+                (year, month, day + 1)
+            } else if month < 12 {
+                (year, month + 1, 1)
+            } else {
+                (year + 1, 1, 1)
+            };
+            assert_eq!(
+                civil_from_days(days),
+                date,
+                "{days} days after the epoch"
+            );
+        }
+        assert_eq!(date, (2554, 7, 21));
     }
 
     #[cfg(feature = "xdrs")]
@@ -592,10 +730,10 @@ mod tests {
         assert_eq!(later - &earlier, 150);
         assert_eq!(&later - earlier, 150);
         assert_eq!(later - earlier, 150);
-        assert_eq!(later.blocks_since(&earlier), 150);
+        assert_eq!(later.blocks_since(earlier), 150);
         assert_eq!(&earlier - &later, -150);
-        assert_eq!(earlier.checked_blocks_since(&later), Some(-150));
-        assert_eq!(height(i64::MAX).checked_blocks_since(&height(-1)), None);
+        assert_eq!(earlier.checked_blocks_since(later), Some(-150));
+        assert_eq!(height(i64::MAX).checked_blocks_since(height(-1)), None);
     }
 
     #[test]
