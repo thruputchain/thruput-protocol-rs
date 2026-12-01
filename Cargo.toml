@@ -12,6 +12,7 @@ members = [
     "thruput-indexer",
     "thruput-db-gateway",
     "thruput-view",
+    "thruput-operator",
     "thruput-api-pins",
     "bin/rpcthroughput_server",
     "thruput-xdr-syscall-tests",
@@ -48,6 +49,7 @@ thruput-node-rpc = { path = "thruput-node-rpc", version = "=0.70.0" }
 thruput-indexer = { path = "thruput-indexer", version = "=0.70.0" }
 thruput-db-gateway = { path = "thruput-db-gateway", version = "=0.70.0" }
 thruput-view = { path = "thruput-view", version = "=0.70.0" }
+thruput-operator = { path = "thruput-operator", version = "=0.70.0" }
 # Published on crates.io under thruput-* package names. The xdrs dependency keys
 # keep the library names that the generated bindings and xdr-derive output use;
 # the RPC crates' library names are their package names.

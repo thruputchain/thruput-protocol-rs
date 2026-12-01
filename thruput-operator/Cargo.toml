@@ -1,0 +1,39 @@
+[package]
+name = "thruput-operator"
+description = "Bindings for Thruput Operator1, the read-only status program every daemon can serve"
+version.workspace = true
+rust-version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+# docs.rs builds the default features only; document the whole API.
+[package.metadata.docs.rs]
+all-features = true
+
+[lib]
+crate-type = ["rlib"]
+
+[features]
+default = ["alloc", "std"]
+alloc = ["xdrs/alloc"]
+std = ["alloc"]
+serde = ["dep:serde", "xdrs/serde"]
+
+[dependencies]
+async-trait = "0.1.89"
+xdrs = { workspace = true, features = ["derive", "int128", "alloc", "schemars"] }
+thruput-rpc-api = { workspace = true }
+
+schemars = { workspace = true }
+serde = { version = "1", features = ["derive"], optional = true }
+
+[dev-dependencies]
+thruput-rpc-driver = { workspace = true }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync"] }

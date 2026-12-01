@@ -493,6 +493,7 @@ dependencies = [
  "thruput-db-gateway",
  "thruput-indexer",
  "thruput-node-rpc",
+ "thruput-operator",
  "thruput-rpc",
  "thruput-rpc-api",
  "thruput-scp",
@@ -570,6 +571,19 @@ dependencies = [
  "thruput-xdr",
  "thruput-xdr-common",
  "thruput-xdrs",
+]
+
+[[package]]
+name = "thruput-operator"
+version = "0.70.0"
+dependencies = [
+ "async-trait",
+ "schemars",
+ "serde",
+ "thruput-rpc-api",
+ "thruput-rpc-driver",
+ "thruput-xdrs",
+ "tokio",
 ]
 
 [[package]]

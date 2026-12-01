@@ -59,6 +59,7 @@ kargo build -p thruput-scp
 kargo build -p thruput-trace
 kargo build -p thruput-spec
 kargo build -p thruput-view
+kargo build -p thruput-operator
 
 cargo +"$NIGHTLY_TOOLCHAIN" fmt --check
 
