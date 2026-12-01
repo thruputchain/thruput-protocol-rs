@@ -129,9 +129,11 @@ jobs:
       # baseline would resolve to that new tag and compare the release against
       # itself. Here the workspace version is already bumped, so this validates
       # that the bump is large enough for the API changes since the previous
-      # release, the nearest `v*` tag.
+      # release, the nearest `v*` tag. A 0.y.0 release is a major bump, which
+      # allows any change, so the action skips it without building anything;
+      # patch releases (0.y.z) are checked.
       - name: semver check
-        uses: thruputchain/actions/cargo-semver-checks@3e0d08d054591a349331ab57fe72197d6ccc0cf3
+        uses: thruputchain/actions/cargo-semver-checks@58ac5d5c8e8197e387644447e36e7709b4ad7ebe
         env:
           # Baselines released before the move to crates.io (v0.61.0 and
           # earlier) put `registry = "thruput"` on their path dependencies,
