@@ -154,7 +154,7 @@ jobs:
           cargo check --package thruput-api-pins --locked
 
       - name: Publish dry run
-        uses: thruputchain/actions/cargo-publish-dry-run@3e0d08d054591a349331ab57fe72197d6ccc0cf3
+        uses: thruputchain/actions/cargo-publish-dry-run@58ac5d5c8e8197e387644447e36e7709b4ad7ebe
         with:
           packages: ${{ env.PACKAGES }}
           registry-name: crates-io
@@ -165,7 +165,7 @@ jobs:
       # version bump.
       - name: Check release
         id: check
-        uses: thruputchain/actions/crates-io-publish@3e0d08d054591a349331ab57fe72197d6ccc0cf3
+        uses: thruputchain/actions/crates-io-publish@58ac5d5c8e8197e387644447e36e7709b4ad7ebe
         with:
           mode: check
           packages: ${{ env.PACKAGES }}
@@ -174,14 +174,14 @@ jobs:
       - name: Tag release
         id: tag
         if: ${{ !inputs.dry-run && steps.check.outputs.release == 'true' }}
-        uses: thruputchain/actions/cargo-release-tag@3e0d08d054591a349331ab57fe72197d6ccc0cf3
+        uses: thruputchain/actions/cargo-release-tag@58ac5d5c8e8197e387644447e36e7709b4ad7ebe
         with:
           packages: ${{ env.PACKAGES }}
           github-token: ${{ github.token }}
 
       - name: Publish
         if: ${{ !inputs.dry-run && steps.check.outputs.release == 'true' }}
-        uses: thruputchain/actions/crates-io-publish@3e0d08d054591a349331ab57fe72197d6ccc0cf3
+        uses: thruputchain/actions/crates-io-publish@58ac5d5c8e8197e387644447e36e7709b4ad7ebe
         with:
           mode: publish
           packages: ${{ env.PACKAGES }}
