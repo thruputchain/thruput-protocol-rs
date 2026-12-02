@@ -1213,6 +1213,34 @@ pub struct SyscallU128MulDivRemTrace {
     pub outputs: Option<SyscallU128MulDivRemOutputs>,
 }
 
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(ReadXDR, WriteXDR, ConstXDRSize)]
+#[derive(schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[repr(C)]
+pub struct SyscallGetContractHashInputs {
+    pub address: Option<ContractAddress>,
+}
+
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(ReadXDR, WriteXDR, ConstXDRSize)]
+#[derive(schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[repr(C)]
+pub struct SyscallGetContractHashOutputs {
+    pub contract_hash: SHA256Hash,
+}
+
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(ReadXDR, WriteXDR, ConstXDRSize)]
+#[derive(schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[repr(C)]
+pub struct SyscallGetContractHashTrace {
+    pub inputs: SyscallGetContractHashInputs,
+    pub outputs: Option<SyscallGetContractHashOutputs>,
+}
+
 // === Main Trace Body ===
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
@@ -1339,6 +1367,9 @@ pub enum SyscallTraceBody {
     kU128MulDivRem {
         u128_mul_div_rem: SyscallU128MulDivRemTrace,
     } = SyscallNo::kU128MulDivRem.0 as i32,
+    kGetContractHash {
+        get_contract_hash: SyscallGetContractHashTrace,
+    } = SyscallNo::kGetContractHash.0 as i32,
     #[xdr(default_variant)]
     Default {
         syscall_number: SyscallNo,
@@ -1387,6 +1418,7 @@ pub enum SyscallTraceBody {
             SyscallNo::kU256Sqrt.0 as i32,
             SyscallNo::kU256MulDivRem.0 as i32,
             SyscallNo::kU128MulDivRem.0 as i32,
+            SyscallNo::kGetContractHash.0 as i32,
         ];
         let mut tag = i32::MIN;
         let mut i = 0;
@@ -1465,6 +1497,7 @@ impl SyscallTraceBody {
             SyscallTraceBody::kU256Sqrt { .. } => SyscallNo::kU256Sqrt,
             SyscallTraceBody::kU256MulDivRem { .. } => SyscallNo::kU256MulDivRem,
             SyscallTraceBody::kU128MulDivRem { .. } => SyscallNo::kU128MulDivRem,
+            SyscallTraceBody::kGetContractHash { .. } => SyscallNo::kGetContractHash,
             SyscallTraceBody::Default { syscall_number, .. } => *syscall_number,
         }
     }
