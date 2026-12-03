@@ -34,7 +34,7 @@ features = ["derive"]
 
 [dependencies.xdrs]
 workspace = true
-features = ["derive", "int128", "alloc", "schemars"]
+features = ["derive", "alloc", "schemars"]
 
 [dependencies.thruput-rpc-api]
 workspace = true

@@ -46,4 +46,4 @@ features = ["derive"]
 
 [dependencies.xdrs]
 workspace = true
-features = ["derive", "int128", "alloc"]
+features = ["derive", "alloc"]
