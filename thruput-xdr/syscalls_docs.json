@@ -465,13 +465,13 @@
   },
   "U256Sqrt": {
     "description": [
-      "Experimental unsigned 256-bit integer square root. value is 32 bytes, least significant byte first, as a 128-bit integer argument is 16. Returns the largest root with root * root <= value, which always fits 128 bits."
+      "Unsigned 256-bit integer square root. value is 32 bytes, least significant byte first, as a 128-bit integer argument is 16. Returns the largest root with root * root <= value, which always fits 128 bits."
     ],
     "errors": []
   },
   "U256MulDivRem": {
     "description": [
-      "Experimental unsigned 256-bit multiply-then-divide. Divides the exact 512-bit product a * b by divisor. Returns the quotient as its low and high 256 bits, and the remainder, so that a * b = (quotient_hi * 2^256 + quotient_lo) * divisor + remainder with remainder < divisor. A nonzero quotient_hi means the quotient does not fit 256 bits. Each value is 32 bytes, least significant byte first. A zero divisor leaves the outputs untouched."
+      "Unsigned 256-bit multiply-then-divide. Divides the exact 512-bit product a * b by divisor. Returns the quotient as its low and high 256 bits, and the remainder, so that a * b = (quotient_hi * 2^256 + quotient_lo) * divisor + remainder with remainder < divisor. A nonzero quotient_hi means the quotient does not fit 256 bits. Each value is 32 bytes, least significant byte first. A zero divisor leaves the outputs untouched."
     ],
     "errors": [
       {
@@ -484,7 +484,7 @@
   },
   "U128MulDivRem": {
     "description": [
-      "Experimental unsigned 128-bit multiply-then-divide: U256MulDivRem at half the width. Divides the exact 256-bit product a * b by divisor. Returns the quotient as its low and high 128 bits, and the remainder, so that a * b = (quotient_hi * 2^128 + quotient_lo) * divisor + remainder with remainder < divisor. A zero divisor leaves the outputs untouched."
+      "Unsigned 128-bit multiply-then-divide: U256MulDivRem at half the width. Divides the exact 256-bit product a * b by divisor. Returns the quotient as its low and high 128 bits, and the remainder, so that a * b = (quotient_hi * 2^128 + quotient_lo) * divisor + remainder with remainder < divisor. A zero divisor leaves the outputs untouched."
     ],
     "errors": [
       {
@@ -497,13 +497,13 @@
   },
   "GetContractHash": {
     "description": [
-      "Returns a contract hash: SHA256(XDR(Contract)), the SHA-256 hash of the XDR-encoded Contract. This is the hash that DeployedContractHash records and that DeployContract takes as contract_hash, not a hash of the contract's code alone.\nWith the address given, returns the hash of the contract that an Invoke of the address from the current call frame would run. Like a storage read, this sees the committed snapshot and the current transaction's own effects on it: a contract deployed at the address earlier in the transaction counts as deployed. A deployment by another transaction in the current block does not. A root invocation of an address with nothing deployed runs the chain's default wallet, but an Invoke of it fails, so it reports nothing deployed.\nWith the address omitted, returns the hash of the contract running in the current call frame, and never fails. This differs from passing the current address in a root invocation that runs the default wallet at an address where nothing is deployed."
+      "Returns the hash of the contract deployed at the queried address, in the view of the current transaction.  Like other storage reads, a contract observes earlier writes within the transaction (from non-reverted frames) but not writes from concurrent transactions.\nOmitting the input argument is equivalent to passing the current frame's address.\nThe returned hash is defined as SHA256(XDR(Contract)), the SHA-256 hash of the XDR-encoded Contract. This is the hash that DeployedContractHash records."
     ],
     "errors": [
       {
         "code": "kSyscallErrorCodeStorageKeyNotExist",
         "description": [
-          "The address was given and nothing is deployed at it: its Metadata storage key, which holds its DeployedContractHash, does not exist in the current transaction's view. contract_hash is left untouched."
+          "Nothing is deployed at the address: its Metadata storage key, which holds its DeployedContractHash, does not exist in the current transaction's view. contract_hash is left untouched."
         ]
       }
     ]
