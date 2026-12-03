@@ -28,7 +28,7 @@ serde = ["dep:serde", "xdrs/serde"]
 
 [dependencies]
 async-trait = "0.1.89"
-xdrs = { workspace = true, features = ["derive", "int128", "alloc", "schemars"] }
+xdrs = { workspace = true, features = ["derive", "alloc", "schemars"] }
 thruput-rpc-api = { workspace = true }
 
 schemars = { workspace = true }
