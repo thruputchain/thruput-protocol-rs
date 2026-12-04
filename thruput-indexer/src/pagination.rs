@@ -144,10 +144,19 @@ impl BlockAnchor {
     }
 }
 
+/// Maximum size of a PaginationCursor, in bytes.  Cursors are
+/// server-authored and encode far below this; servers must never emit
+/// a longer one.
+pub const kMaxPaginationCursorBytes: u32 = 256;
+
 /// Opaque pagination cursor authored by the server.  Clients pass
 /// back whatever they received in the previous response's `cursor`
 /// field to continue pagination.  The encoding is a server-side
 /// implementation detail and may change between versions; it begins
 /// with a server-defined version word so stale cursors fail cleanly
 /// rather than being silently misinterpreted.
-pub type PaginationCursor = BytesM;
+///
+/// Bounded at the wire by kMaxPaginationCursorBytes, so an oversized
+/// cursor is rejected during XDR deserialization, before an owning
+/// buffer is materialized.
+pub type PaginationCursor = BytesM<kMaxPaginationCursorBytes>;
