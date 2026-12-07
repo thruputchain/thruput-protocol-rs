@@ -37,6 +37,10 @@ features:
 - `syscalls_mock`: the same bindings on a host target, against a native mock
   (implies `syscalls` and `std`)
 
+`thruput-trace` always derives XDR encoding; its `std`, `serde` and `schema`
+features turn on the same support as `thruput-xdr`'s, so its JSON schemas
+need `schema`.
+
 [`thruput-xdrs`]: https://crates.io/crates/thruput-xdrs
 [`thruput-rpc-api`]: https://crates.io/crates/thruput-rpc-api
 [`thruput-rpc-driver`]: https://crates.io/crates/thruput-rpc-driver

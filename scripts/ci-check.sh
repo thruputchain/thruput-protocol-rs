@@ -57,6 +57,7 @@ kargo test "${g[@]}" --features=std,serde
 kargo build -p thruput-rpc
 kargo build -p thruput-scp
 kargo build -p thruput-trace
+kargo build -p thruput-trace --features=schema
 kargo build -p thruput-spec
 kargo build -p thruput-view
 kargo build -p thruput-operator

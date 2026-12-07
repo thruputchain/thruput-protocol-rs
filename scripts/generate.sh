@@ -128,7 +128,7 @@ generate_trace() {
   proto=${1:?}
   package=${2:?}
   name=$(basename "${proto}" .x)
-  $XDRC --rust --rust-feature xdrs --rust-feature schema --rust-no-feature spec -o "${out}/${package}/src/${name}.rs" "${proto}"
+  $XDRC --rust --rust-feature xdrs --rust-no-feature spec -o "${out}/${package}/src/${name}.rs" "${proto}"
 }
 
 # thruput-spec is always no_std and has no `std` feature, so leave out what
@@ -153,7 +153,8 @@ done
 perl -pi -e 's/ContractAddress\[32\]/`ContractAddress[32]`/' "${out}/thruput-trace/src/db_conflict.rs"
 
 # transaction_trace switches unions on these codes, so they need the same
-# unconditional XDR and schema derives as the traces.
+# unconditional XDR derives, and the same `schema`-gated schema derives, as the
+# traces.
 for ffi_enum in "${ffi_enums[@]}"; do
   generate_trace "protocol/${ffi_enum}" "thruput-trace"
 done

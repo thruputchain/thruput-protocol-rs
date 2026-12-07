@@ -22,7 +22,15 @@ crate-type = ["rlib"]
 
 [features]
 default = []
-std = []
+std = ["thruput-xdr/std"]
+# JSON Schema derives (schemars) for every trace type. Off by default so that
+# crates using the traces without schemas, such as thruput-sdk's `dev`
+# feature, do not depend on schemars and serde_json.
+schema = [
+    "dep:schemars",
+    "thruput-xdr/schema",
+    "xdrs/schemars",
+]
 serde = [
     "dep:serde",
     "xdrs/serde",
@@ -31,6 +39,7 @@ serde = [
 
 [dependencies.schemars]
 workspace = true
+optional = true
 
 [dependencies.serde]
 optional = true
@@ -40,8 +49,8 @@ features = ["derive"]
 
 [dependencies.thruput-xdr]
 workspace = true
-features = ["xdrs", "alloc", "schema"]
+features = ["xdrs", "alloc"]
 
 [dependencies.xdrs]
 workspace = true
-features = ["derive", "alloc", "schemars"]
+features = ["derive", "alloc"]
