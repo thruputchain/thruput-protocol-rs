@@ -75,118 +75,10 @@ specs=(
   contract_spec.x
 )
 
-
-# Arguments: --check fails if the regenerated sources differ from the
-# committed ones. --out DIR writes only the compiler's output, under DIR,
-# leaving this checkout alone.
-check=false
-out=.
-while [[ $# -gt 0 ]]; do
-  case $1 in
-    --check) check=true ;;
-    --out) out=${2:?--out needs a directory}; shift ;;
-    *) echo "usage: $0 [--check] [--out DIR]" >&2; exit 2 ;;
-  esac
-  shift
-done
-
-# Without XDRC, use the pinned xdrc, as CI does. XDRC may name another
-# compiler that takes the same options, such as a local xdrc build.
-if [[ -z $XDRC ]]; then
-  source "$(dirname "$0")/xdrc.sh"
-  XDRC=$(xdrc_install)
-fi
-
-echo "-- Using XDRC=${XDRC} --" >&2
-
-if [[ ! -x "${XDRC}" ]]; then
-  echo "error: no compiler is executable at ${XDRC}; set XDRC" >&2
-  exit 1
-fi
-if [[ $out == . ]] && ! python3 -c 'import yaml' >/dev/null 2>&1; then
-  echo "error: PyYAML is required; install PyYAML==6.0.3 in the active Python environment" >&2
-  exit 1
-fi
-
-set -ex
-
-generate() {
-  proto=${1:?}
-  package=${2:?}
-  name=$(basename "${proto}" .x)
-  $XDRC --rust --rust-no-feature spec -o "${out}/${package}/src/${name}.rs" "${proto}"
-}
-
-generate_rpc() {
-  proto=${1:?}
-  package=${2:?}
-  name=$(basename "${proto}" .x)
-  $XDRC --rust --rust-feature xdrs --rust-feature schema --rust-no-feature spec -o "${out}/${package}/src/${name}.rs" "${proto}"
-}
-
-generate_trace() {
-  proto=${1:?}
-  package=${2:?}
-  name=$(basename "${proto}" .x)
-  $XDRC --rust --rust-feature xdrs --rust-no-feature spec -o "${out}/${package}/src/${name}.rs" "${proto}"
-}
-
-# thruput-spec is always no_std and has no `std` feature, so leave out what
-# the compiler would otherwise gate on one.
-generate_contract_spec() {
-  proto=${1:?}
-  package=${2:?}
-  name=$(basename "${proto}" .x)
-  $XDRC --rust --rust-feature xdrs --rust-no-feature spec --rust-no-feature std -o "${out}/${package}/src/${name}.rs" "${proto}"
-}
-
-for proto in "${protos[@]}"; do
-  generate "protocol/${proto}" "thruput-xdr"
-done
-
-for trace in "${traces[@]}"; do
-  generate_trace "protocol/${trace}" "thruput-trace"
-done
-
-# The compiler preserves this XDR fixed-opaque notation in rustdoc, where it is parsed
-# as an intra-doc link and fails documentation builds with warnings denied.
-perl -pi -e 's/ContractAddress\[32\]/`ContractAddress[32]`/' "${out}/thruput-trace/src/db_conflict.rs"
-
-# transaction_trace switches unions on these codes, so they need the same
-# unconditional XDR derives, and the same `schema`-gated schema derives, as the
-# traces.
-for ffi_enum in "${ffi_enums[@]}"; do
-  generate_trace "protocol/${ffi_enum}" "thruput-trace"
-done
-
-for rpc in "${rpcs[@]}"; do
-  generate_rpc "protocol/${rpc}" "thruput-rpc"
-done
-
-for scp in "${scps[@]}"; do
-  generate_rpc "protocol/${scp}" "thruput-scp"
-done
-
-for node_type in "${node_types[@]}"; do
-  generate_rpc "protocol/${node_type}" "thruput-node-types"
-done
-
-for coordinator in "${coordinators[@]}"; do
-  generate_rpc "protocol/${coordinator}" "thruput-coordinator"
-done
-
-for spec in "${specs[@]}"; do
-  generate_contract_spec "protocol/${spec}" "thruput-spec"
-done
-
 indexers=(
   indexer.x
   pagination.x
 )
-
-for idx in "${indexers[@]}"; do
-  generate_rpc "protocol/${idx}" "thruput-indexer"
-done
 
 node_rpcs=(
   auth_card.x
@@ -202,37 +94,81 @@ node_rpcs=(
   sched_gateway.x
 )
 
-for node_rpc in "${node_rpcs[@]}"; do
-  generate_rpc "protocol/${node_rpc}" "thruput-node-rpc"
-done
-
 db_gateways=(
   db_gateway.x
 )
-
-for dg in "${db_gateways[@]}"; do
-  generate_rpc "protocol/${dg}" "thruput-db-gateway"
-done
 
 views=(
   view_gateway.x
 )
 
-for view in "${views[@]}"; do
-  generate_rpc "protocol/${view}" "thruput-view"
-done
-
 operators=(
   operator.x
 )
 
-for op in "${operators[@]}"; do
-  generate_rpc "protocol/${op}" "thruput-operator"
+# Arguments: --check fails if the regenerated sources differ from the
+# committed ones.
+check=false
+while [[ $# -gt 0 ]]; do
+  case $1 in
+    --check) check=true ;;
+    *) echo "usage: $0 [--check]" >&2; exit 2 ;;
+  esac
+  shift
 done
 
-if [[ $out != . ]]; then
-  exit 0
+if ! python3 -c 'import yaml' >/dev/null 2>&1; then
+  echo "error: PyYAML is required; install PyYAML==6.0.3 in the active Python environment" >&2
+  exit 1
 fi
+
+set -ex
+
+# xdr_gen CRATE OPTION... -- FILE...: generates protocol/FILE into
+# CRATE/src/ for each FILE, with thruput-xdr-gen, which runs the
+# thruput-xdr-codegen library at the version in Cargo.lock.
+xdr_gen() {
+  local crate=$1 opts=()
+  shift
+  while [[ $1 != -- ]]; do
+    opts+=("$1")
+    shift
+  done
+  shift
+  cargo run --locked --quiet -p thruput-xdr-gen -- \
+    "${opts[@]}" "${crate}/src" "${@/#/protocol/}"
+}
+
+# The compiler's options for each kind of crate.
+xdr_opts=(--rust-no-feature spec)
+rpc_opts=(--rust-feature xdrs --rust-feature schema --rust-no-feature spec)
+trace_opts=(--rust-feature xdrs --rust-no-feature spec)
+# thruput-spec is always no_std and has no `std` feature, so leave out what
+# the compiler would otherwise gate on one.
+spec_opts=(--rust-feature xdrs --rust-no-feature spec --rust-no-feature std)
+
+xdr_gen thruput-xdr "${xdr_opts[@]}" -- "${protos[@]}"
+xdr_gen thruput-trace "${trace_opts[@]}" -- "${traces[@]}"
+
+# The compiler preserves this XDR fixed-opaque notation in rustdoc, where it is parsed
+# as an intra-doc link and fails documentation builds with warnings denied.
+perl -pi -e 's/ContractAddress\[32\]/`ContractAddress[32]`/' thruput-trace/src/db_conflict.rs
+
+# transaction_trace switches unions on these codes, so they need the same
+# unconditional XDR derives, and the same `schema`-gated schema derives, as the
+# traces.
+xdr_gen thruput-trace "${trace_opts[@]}" -- "${ffi_enums[@]}"
+
+xdr_gen thruput-rpc "${rpc_opts[@]}" -- "${rpcs[@]}"
+xdr_gen thruput-scp "${rpc_opts[@]}" -- "${scps[@]}"
+xdr_gen thruput-node-types "${rpc_opts[@]}" -- "${node_types[@]}"
+xdr_gen thruput-coordinator "${rpc_opts[@]}" -- "${coordinators[@]}"
+xdr_gen thruput-spec "${spec_opts[@]}" -- "${specs[@]}"
+xdr_gen thruput-indexer "${rpc_opts[@]}" -- "${indexers[@]}"
+xdr_gen thruput-node-rpc "${rpc_opts[@]}" -- "${node_rpcs[@]}"
+xdr_gen thruput-db-gateway "${rpc_opts[@]}" -- "${db_gateways[@]}"
+xdr_gen thruput-view "${rpc_opts[@]}" -- "${views[@]}"
+xdr_gen thruput-operator "${rpc_opts[@]}" -- "${operators[@]}"
 
 # Generate protocol version constant from the checked-out protocol submodule revision.
 # ProtocolCommit is a fixed opaque[20], so the token must be exactly 20 bytes:

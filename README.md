@@ -48,8 +48,9 @@ need `schema`.
 ## Generated code
 
 The files `scripts/generate.sh` writes (most of each crate's `src/`) are
-emitted by the `xdrc` XDR compiler, from [thruputchain/xdrs], from the
-definitions in `protocol/`, a submodule of [thruputchain/thruput-protocol].
+generated from the definitions in `protocol/`, a submodule of
+[thruputchain/thruput-protocol], by the unpublished `thruput-xdr-gen` crate,
+which runs the XDR compiler `thruput-xdr-codegen`, from [thruputchain/xdrs].
 They are not edited by hand.
 Each crate's `lib.rs`, its `impls` files and a few other modules, and the
 `thruput-syscall` and `thruput-api-pins` crates, are hand-written.
@@ -67,7 +68,7 @@ runs.
 bash scripts/ci-check.sh
 ```
 
-This is what CI's build job runs. It needs neither the submodule nor `xdrc`.
+This is what CI's build job runs. It does not need the submodule.
 
 ## Regenerating the sources
 
@@ -80,12 +81,12 @@ python3 -m pip install 'PyYAML==6.0.3'
 bash scripts/generate.sh
 ```
 
-`generate.sh` uses the `xdrc` pinned in `scripts/xdrc.sh`, which it builds
-with `cargo install` on first use and caches under
-`~/.cache/thruput-protocol-rs/xdrc`. Set `XDRC` to use another build, such
-as a local one. To move to a newer `xdrc`, change the commit in
-`scripts/xdrc.sh` and commit the regenerated sources with it. CI checks that
-the committed sources are up to date with `bash scripts/generate.sh --check`.
+`generate.sh` runs `thruput-xdr-gen`, which uses `thruput-xdr-codegen` at
+the version in `Cargo.lock`. The generated code is written against the
+`thruput-xdrs` of the same release, so the two move together: update both in
+the workspace `Cargo.toml`, and commit the regenerated sources with them. CI
+checks that the committed sources are up to date with
+`bash scripts/generate.sh --check`.
 
 ## License
 

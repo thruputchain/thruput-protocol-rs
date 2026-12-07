@@ -1,0 +1,19 @@
+[package]
+name = "thruput-xdr-gen"
+version.workspace = true
+rust-version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+# A development tool: scripts/generate.sh runs it, and the crates build from
+# its committed output, so no published crate depends on it.
+publish = false
+repository.workspace = true
+homepage.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
+description = "Generates the workspace's Rust types from the protocol's .x files with thruput-xdr-codegen"
+
+[dependencies]
+xdr-codegen = { workspace = true }

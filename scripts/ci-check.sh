@@ -5,8 +5,8 @@
 # .github/workflows/build.yml runs this script, and
 # scripts/workflow-check.sh is a thin wrapper around it.
 #
-# It builds the committed sources only, so it needs neither the protocol
-# submodule nor xdrc. Whether those sources are up to date with the protocol
+# It builds the committed sources only, so it does not need the protocol
+# submodule. Whether those sources are up to date with the protocol
 # is checked separately, by `scripts/generate.sh --check` (the build
 # workflow's generated-sources job).
 
@@ -69,7 +69,7 @@ cargo +"$NIGHTLY_TOOLCHAIN" fmt --check
 MIRIFLAGS="-Zmiri-disable-isolation" \
     cargo +"$NIGHTLY_TOOLCHAIN" "${LOCKED[@]}" miri test -p thruput-rpc --test call_path
 
-kargo clippy -p thruput-xdr-syscall-gen --all-targets -- -D warnings
+kargo clippy -p thruput-xdr-gen -p thruput-xdr-syscall-gen --all-targets -- -D warnings
 
 # Clippy over thruput-xdr, including tests. The two allowed lints
 # (match_single_binding, large_enum_variant) fire only inside the
