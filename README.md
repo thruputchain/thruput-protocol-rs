@@ -7,7 +7,6 @@ definitions.
 | Crate | Contents |
 |-------|----------|
 | `thruput-xdr` | Protocol types (transactions, contracts, events, storage, auth) and the contract syscall bindings |
-| `thruput-xdr-macros` | Proc macros that generate the syscall bindings in `thruput-xdr` |
 | `thruput-syscall` | Raw syscall dispatch ABI for the Thruput guest |
 | `thruput-spec` | Contract spec types |
 | `thruput-trace` | Transaction traces, and the FFI enums shared with the executor (invocation, host-function and system error codes) |
@@ -18,6 +17,7 @@ definitions.
 | `thruput-indexer` | Indexer RPC bindings |
 | `thruput-db-gateway` | Database read-gateway RPC bindings |
 | `thruput-view` | Read-only view invocation RPC bindings |
+| `thruput-operator` | Operator status RPC bindings |
 
 Every crate shares one version and is published on crates.io. The bindings
 encode with [`thruput-xdrs`] (imported as `xdrs`), and the RPC crates build
@@ -37,6 +37,10 @@ features:
 - `syscalls_mock`: the same bindings on a host target, against a native mock
   (implies `syscalls` and `std`)
 
+`thruput-trace` always derives XDR encoding; its `std`, `serde` and `schema`
+features turn on the same support as `thruput-xdr`'s, so its JSON schemas
+need `schema`.
+
 [`thruput-xdrs`]: https://crates.io/crates/thruput-xdrs
 [`thruput-rpc-api`]: https://crates.io/crates/thruput-rpc-api
 [`thruput-rpc-driver`]: https://crates.io/crates/thruput-rpc-driver
@@ -48,8 +52,11 @@ emitted by the `xdrc` XDR compiler, from [thruputchain/xdrs], from the
 definitions in `protocol/`, a submodule of [thruputchain/thruput-protocol].
 They are not edited by hand.
 Each crate's `lib.rs`, its `impls` files and a few other modules, and the
-`thruput-syscall`, `thruput-xdr-macros` and `thruput-api-pins` crates, are
-hand-written.
+`thruput-syscall` and `thruput-api-pins` crates, are hand-written.
+`thruput-xdr`'s syscall modules (`src/syscalls/generated.rs` and
+`src/syscall_numbers.rs`) come from `protocol/syscalls.yaml` by way
+of the unpublished `thruput-xdr-syscall-gen` crate, which `scripts/generate.sh`
+runs.
 
 [thruputchain/thruput-protocol]: https://github.com/thruputchain/thruput-protocol
 [thruputchain/xdrs]: https://github.com/thruputchain/xdrs

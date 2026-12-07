@@ -1,9 +1,11 @@
 use ::serde;
-use proc_macro::TokenStream;
 use proc_macro2::TokenStream as TokenStream2;
 use quote::{ToTokens, format_ident, quote};
 use std::collections::BTreeMap;
 use std::collections::HashMap;
+use std::path::Path;
+use syn::punctuated::Punctuated;
+use syn::visit_mut::{self, VisitMut};
 
 #[derive(Debug, serde::Deserialize)]
 struct SyscallSpec {
@@ -837,12 +839,8 @@ struct ErrorDoc {
     description: Vec<String>,
 }
 
-fn load_syscall_yaml(file_path: String) -> SyscallSpec {
-    let manifest_dir = std::env::var("CARGO_MANIFEST_DIR")
-        .expect("CARGO_MANIFEST_DIR not set");
-    let yaml_path = std::path::PathBuf::from(manifest_dir).join(&file_path);
-
-    let content = std::fs::read_to_string(&yaml_path).unwrap_or_else(|e| {
+fn load_syscall_yaml(yaml_path: &Path) -> SyscallSpec {
+    let content = std::fs::read_to_string(yaml_path).unwrap_or_else(|e| {
         panic!("Failed to read {}: {e}", yaml_path.display())
     });
 
@@ -851,14 +849,10 @@ fn load_syscall_yaml(file_path: String) -> SyscallSpec {
     })
 }
 
-fn load_syscall_docs(json_path: String) -> BTreeMap<String, SyscallDoc> {
-    let manifest_dir = std::env::var("CARGO_MANIFEST_DIR")
-        .expect("CARGO_MANIFEST_DIR not set");
-    let docs_path = std::path::PathBuf::from(manifest_dir).join(&json_path);
-
+fn load_syscall_docs(docs_path: &Path) -> BTreeMap<String, SyscallDoc> {
     // Every syscall needs its documentation, so a missing or unreadable file
     // is an error here rather than at the first undocumented syscall.
-    let content = std::fs::read_to_string(&docs_path).unwrap_or_else(|e| {
+    let content = std::fs::read_to_string(docs_path).unwrap_or_else(|e| {
         panic!(
             "Failed to read {}: {e}; regenerate it with scripts/generate.sh",
             docs_path.display()
@@ -985,7 +979,24 @@ fn add_error_section(doc_lines: &mut Vec<String>, errors: &[ErrorDoc]) {
         doc_lines.push(String::new());
         for error in errors {
             doc_lines.push(format!("- **{}**:", error.code));
-            doc_lines.extend(error.description.iter().cloned());
+            // Indent every line of the description, including lines inside a
+            // multi-line entry, so all of it belongs to the error's list item:
+            // a paragraph continues the item rather than lazily (clippy's
+            // doc_lazy_continuation), and a list nests under the error code
+            // rather than continuing the list of errors.
+            doc_lines.extend(error.description.iter().map(|entry| {
+                entry
+                    .split('\n')
+                    .map(|line| {
+                        if line.is_empty() {
+                            String::new()
+                        } else {
+                            format!("  {line}")
+                        }
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            }));
             doc_lines.push(String::new());
         }
     }
@@ -1077,17 +1088,172 @@ fn validate_spec_args(spec: &SyscallSpec, file_path: &str) {
     }
 }
 
-pub fn generate_syscall_decls(input: TokenStream) -> TokenStream {
-    let file_path = syn::parse_macro_input!(input as syn::LitStr).value();
-    let spec = load_syscall_yaml(file_path.clone());
-    validate_spec_args(&spec, &file_path);
+/// The two generated modules, ready to write.
+pub struct Generated {
+    /// `syscalls/generated.rs`: the bindings, a module that thruput-xdr's
+    /// `syscalls` module declares and re-exports.
+    pub decls: String,
+    /// `syscall_numbers.rs`: thruput-xdr's whole `syscall_numbers` module.
+    pub numbers: String,
+}
 
-    // Load the documentation JSON from the crate directory. scripts/generate.sh
-    // writes it into thruput-xdr from protocol/syscalls.yaml.
-    let docs_path = "syscalls_docs.json";
-    let docs = load_syscall_docs(docs_path.to_string());
+/// Generates both sources from the syscall spec at `yaml_path` and the docs
+/// JSON at `docs_path`, both of which scripts/generate.sh writes from the
+/// protocol submodule.
+pub fn generate(yaml_path: &Path, docs_path: &Path) -> Generated {
+    let spec = load_syscall_yaml(yaml_path);
+    validate_spec_args(&spec, &yaml_path.display().to_string());
+    let docs = load_syscall_docs(docs_path);
 
-    syscall_decls(&spec, &docs).into()
+    Generated {
+        decls: render(syscall_decls(&spec, &docs), "syscalls/generated.rs"),
+        numbers: render(syscall_numbers(&spec), "syscall_numbers.rs"),
+    }
+}
+
+/// Prints `tokens` as a module's source file. thruput-xdr compiles that file,
+/// so it must hold exactly the attributes and items `tokens` holds: the
+/// printed file is parsed back and compared with `tokens`, and a mismatch is
+/// a bug in the printer, not in the spec.
+fn render(tokens: TokenStream2, name: &str) -> String {
+    let file: syn::File = syn::parse2(tokens).unwrap_or_else(|e| {
+        panic!("{name}: the generated tokens are not a source file: {e}")
+    });
+    let text = prettyplease::unparse(&file);
+    let reparsed: syn::File = syn::parse_str(&text).unwrap_or_else(|e| {
+        panic!("{name}: the printed source does not parse: {e}")
+    });
+
+    let mut expected = file;
+    let mut printed = reparsed;
+    Normalize.visit_file_mut(&mut expected);
+    Normalize.visit_file_mut(&mut printed);
+    assert!(
+        printed.attrs == expected.attrs,
+        "{name}: the module attributes do not round-trip through the printer"
+    );
+    assert_eq!(
+        printed.items.len(),
+        expected.items.len(),
+        "{name}: the printed source has a different number of items"
+    );
+    for (i, (p, e)) in printed.items.iter().zip(&expected.items).enumerate() {
+        assert!(
+            p == e,
+            "{name}: item {i} does not round-trip through the printer:\n\
+             printed:   {}\n\
+             generated: {}",
+            p.to_token_stream(),
+            e.to_token_stream(),
+        );
+    }
+
+    format!(
+        "// @generated by thruput-xdr-syscall-gen from syscalls.yaml and\n\
+         // syscalls_docs.json. Do not edit: run scripts/generate.sh.\n\n{text}"
+    )
+}
+
+/// Removes what only the printer's layout decides, so that a printed file can
+/// be compared with the tokens it came from: the trailing comma prettyplease
+/// adds wherever it breaks a list over several lines (or drops where it does
+/// not), and the spelling of string literals (`///` docs reparse as `"..."`
+/// where `quote!` wrote `r"..."`). A one-element tuple keeps its comma, which
+/// is what makes it a tuple, and a string literal keeps its value.
+struct Normalize;
+
+fn drop_trailing<T, P: Default>(list: &mut Punctuated<T, P>) {
+    *list = std::mem::take(list).into_iter().collect();
+}
+
+impl VisitMut for Normalize {
+    fn visit_angle_bracketed_generic_arguments_mut(
+        &mut self,
+        node: &mut syn::AngleBracketedGenericArguments,
+    ) {
+        drop_trailing(&mut node.args);
+        visit_mut::visit_angle_bracketed_generic_arguments_mut(self, node);
+    }
+
+    fn visit_arm_mut(&mut self, node: &mut syn::Arm) {
+        node.comma = None;
+        visit_mut::visit_arm_mut(self, node);
+    }
+
+    fn visit_expr_array_mut(&mut self, node: &mut syn::ExprArray) {
+        drop_trailing(&mut node.elems);
+        visit_mut::visit_expr_array_mut(self, node);
+    }
+
+    fn visit_expr_call_mut(&mut self, node: &mut syn::ExprCall) {
+        drop_trailing(&mut node.args);
+        visit_mut::visit_expr_call_mut(self, node);
+    }
+
+    fn visit_expr_method_call_mut(&mut self, node: &mut syn::ExprMethodCall) {
+        drop_trailing(&mut node.args);
+        visit_mut::visit_expr_method_call_mut(self, node);
+    }
+
+    fn visit_expr_struct_mut(&mut self, node: &mut syn::ExprStruct) {
+        drop_trailing(&mut node.fields);
+        visit_mut::visit_expr_struct_mut(self, node);
+    }
+
+    fn visit_expr_tuple_mut(&mut self, node: &mut syn::ExprTuple) {
+        if node.elems.len() > 1 {
+            drop_trailing(&mut node.elems);
+        }
+        visit_mut::visit_expr_tuple_mut(self, node);
+    }
+
+    fn visit_fields_named_mut(&mut self, node: &mut syn::FieldsNamed) {
+        drop_trailing(&mut node.named);
+        visit_mut::visit_fields_named_mut(self, node);
+    }
+
+    fn visit_fields_unnamed_mut(&mut self, node: &mut syn::FieldsUnnamed) {
+        drop_trailing(&mut node.unnamed);
+        visit_mut::visit_fields_unnamed_mut(self, node);
+    }
+
+    fn visit_lit_str_mut(&mut self, node: &mut syn::LitStr) {
+        *node = syn::LitStr::new(&node.value(), node.span());
+    }
+
+    fn visit_generics_mut(&mut self, node: &mut syn::Generics) {
+        drop_trailing(&mut node.params);
+        visit_mut::visit_generics_mut(self, node);
+    }
+
+    fn visit_item_enum_mut(&mut self, node: &mut syn::ItemEnum) {
+        drop_trailing(&mut node.variants);
+        visit_mut::visit_item_enum_mut(self, node);
+    }
+
+    fn visit_pat_tuple_mut(&mut self, node: &mut syn::PatTuple) {
+        if node.elems.len() > 1 {
+            drop_trailing(&mut node.elems);
+        }
+        visit_mut::visit_pat_tuple_mut(self, node);
+    }
+
+    fn visit_pat_tuple_struct_mut(&mut self, node: &mut syn::PatTupleStruct) {
+        drop_trailing(&mut node.elems);
+        visit_mut::visit_pat_tuple_struct_mut(self, node);
+    }
+
+    fn visit_signature_mut(&mut self, node: &mut syn::Signature) {
+        drop_trailing(&mut node.inputs);
+        visit_mut::visit_signature_mut(self, node);
+    }
+
+    fn visit_type_tuple_mut(&mut self, node: &mut syn::TypeTuple) {
+        if node.elems.len() > 1 {
+            drop_trailing(&mut node.elems);
+        }
+        visit_mut::visit_type_tuple_mut(self, node);
+    }
 }
 
 fn syscall_decls(
@@ -1116,7 +1282,21 @@ fn syscall_decls(
         }
     });
 
+    // `use super::*` takes the parent `syscalls` module's imports:
+    // thruput-xdr's types, `SyscallResult`, `SyscallWord` and
+    // `syscall_wrapper`.
     quote! {
+        #![allow(
+            unused_variables,
+            reason = "a syscall that does not return still binds its error code"
+        )]
+        #![allow(
+            rustdoc::redundant_explicit_links,
+            reason = "the docs link each binding's uninit_ and raw_ variants with an explicit target"
+        )]
+
+        use super::*;
+
         #(#decls)*
     }
 }
@@ -1158,13 +1338,6 @@ fn generate_syscall_no_display_line(syscall: &Syscall) -> TokenStream2 {
     }
 }
 
-pub fn generate_syscall_numbers(input: TokenStream) -> TokenStream {
-    let file_path = syn::parse_macro_input!(input as syn::LitStr).value();
-    let spec = load_syscall_yaml(file_path);
-
-    syscall_numbers(&spec).into()
-}
-
 fn syscall_numbers(spec: &SyscallSpec) -> TokenStream2 {
     let ApiVersion { major, minor } = spec.syscall_api_version;
 
@@ -1195,6 +1368,15 @@ fn syscall_numbers(spec: &SyscallSpec) -> TokenStream2 {
         .map(|syscall| format_ident!("k{}", &syscall.name));
 
     quote! {
+        #![allow(
+            non_upper_case_globals,
+            reason = "the constants take the syscall spec's names, such as kSHA256"
+        )]
+        #![allow(
+            clippy::match_like_matches_macro,
+            reason = "is_experimental matches one arm per experimental syscall"
+        )]
+
         /// Syscall numbers identifying each system call.
         /// Generated from the syscalls.yaml specification.
         #[cfg_attr(feature = "serde", derive(::serde::Serialize, ::serde::Deserialize))]
@@ -1214,6 +1396,12 @@ fn syscall_numbers(spec: &SyscallSpec) -> TokenStream2 {
             }
             fn from_discriminant(d: i32) -> Self {
                 Self(d as u32)
+            }
+        }
+
+        impl From<i32> for SyscallNo {
+            fn from(value: i32) -> Self {
+                Self(value as u32)
             }
         }
 
@@ -1324,6 +1512,31 @@ syscalls:
         serde_saphyr::from_str(SPEC).unwrap()
     }
 
+    /// The committed sources are what the committed spec and docs generate,
+    /// so a hand edit to either, or a spec change committed without
+    /// regenerating, fails here. scripts/generate.sh --check covers this
+    /// too, but it needs the protocol submodule, and CI runs it only for
+    /// branches of this repository.
+    #[test]
+    fn committed_sources_are_current() {
+        let xdr = Path::new(env!("CARGO_MANIFEST_DIR")).join("../thruput-xdr");
+        let generated = generate(
+            &xdr.join("src/syscalls.yaml"),
+            &xdr.join("syscalls_docs.json"),
+        );
+        for (name, text) in [
+            ("src/syscalls/generated.rs", &generated.decls),
+            ("src/syscall_numbers.rs", &generated.numbers),
+        ] {
+            let committed = std::fs::read_to_string(xdr.join(name))
+                .unwrap_or_else(|e| panic!("reading thruput-xdr/{name}: {e}"));
+            assert!(
+                committed == *text,
+                "thruput-xdr/{name} is out of date: run scripts/generate.sh"
+            );
+        }
+    }
+
     /// The rustdoc of `item`, one line per `#[doc]` attribute.
     fn doc_of(attrs: &[syn::Attribute]) -> Vec<String> {
         attrs
@@ -1381,8 +1594,11 @@ syscalls:
 
         let mut seen = Vec::new();
         for item in &file.items {
-            let syn::Item::Fn(func) = item else {
-                panic!("unexpected item");
+            let func = match item {
+                syn::Item::Fn(func) => func,
+                // The module's `use super::*`.
+                syn::Item::Use(_) => continue,
+                _ => panic!("unexpected item"),
             };
             let name = func.sig.ident.to_string();
             let doc = doc_of(&func.attrs);
@@ -1464,8 +1680,11 @@ syscalls:
         assert!(spec.syscalls.iter().any(|syscall| syscall.experimental));
         let mut checked = 0;
         for item in &file.items {
-            let syn::Item::Fn(func) = item else {
-                panic!("unexpected item");
+            let func = match item {
+                syn::Item::Fn(func) => func,
+                // The module's `use super::*`.
+                syn::Item::Use(_) => continue,
+                _ => panic!("unexpected item"),
             };
             let name = func.sig.ident.to_string();
             let base = name

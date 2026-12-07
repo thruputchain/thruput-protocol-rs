@@ -92,17 +92,17 @@ pub struct ContractVectorType {
     pub max_len: u32,
 }
 
-// ---------------------------------------------------------------------------
-// SignedTokenPreimage (Rust: SignedTokenPreimage)
-// ---------------------------------------------------------------------------
+/// A reference to a user-defined type in the spec's `type_defs`, with one
+/// type argument for each of the definition's `type_params`, in the same
+/// order. `args` is empty for a type that is not generic.
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[repr(C)]
-pub struct ContractSignedTokenPreimage {
-    // , #[cpp(box)]
-    pub preimage_type: Option<Box<ContractType>>,
+pub struct ContractNamedType {
+    pub name: ContractSpecId,
+    pub args: VecM<ContractType>,
 }
 
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
@@ -132,6 +132,8 @@ impl ContractTypeKind {
     pub const Named: Self = Self(14);
     pub const U8: Self = Self(15);
     pub const Array: Self = Self(16);
+    // An auth token. Its payload type is one type, `AnyOf` (one of several
+    // types), or `Opaque` (not known).
     pub const SignedToken: Self = Self(17);
     // Contract values are exactly 32 bytes, most-significant byte first.
     // Event topics use the same bytes directly, without hashing.
@@ -139,6 +141,25 @@ impl ContractTypeKind {
     // Contract values are exactly 32 bytes, most-significant byte first, in
     // two's-complement representation. Event topics use the same bytes directly.
     pub const I256: Self = Self(19);
+    // A value of the inner type, carried on the wire as its encoding inside
+    // `Bytes`. The bytes hold exactly one value of the inner type and nothing
+    // after it. A caller that does not know the inner type can still pass the
+    // value on. The inner type reaches no `SignedToken`: a token's handle is
+    // not part of its encoding.
+    pub const Encoded: Self = Self(20);
+    // A type that the spec does not know. It has no value encoding, so after
+    // type arguments are substituted it appears only as the inner type of
+    // `Encoded` or as an auth token's payload type, which are bytes on the wire.
+    pub const Opaque: Self = Self(21);
+    // One of two or more types. It has no value encoding, so after type
+    // arguments are substituted it appears only as an auth token's payload
+    // type. No member is listed twice, no member is `AnyOf` or `Opaque`, and the
+    // order carries no meaning: compare the members as a set.
+    pub const AnyOf: Self = Self(22);
+    // A type parameter of the enclosing generic type definition, by name. It
+    // appears only inside a definition that declares that name in its
+    // `type_params`.
+    pub const TypeParam: Self = Self(23);
 }
 
 impl From<i32> for ContractTypeKind {
@@ -180,14 +201,20 @@ pub enum ContractType {
     Option { option_inner: Box<ContractType> } = ContractTypeKind::Option.0 as i32,
     Vector { vector: ContractVectorType } = ContractTypeKind::Vector.0 as i32,
     Tuple { tuple: VecM<ContractType> } = ContractTypeKind::Tuple.0 as i32,
-    Named { named: ContractSpecId } = ContractTypeKind::Named.0 as i32,
+    Named { named: ContractNamedType } = ContractTypeKind::Named.0 as i32,
     U8 = ContractTypeKind::U8.0 as i32,
     Array { array: ContractArrayType } = ContractTypeKind::Array.0 as i32,
+    // , #[cpp(box)]
     SignedToken {
-        signed_token_preimage: ContractSignedTokenPreimage,
+        signed_token_payload: Box<ContractType>,
     } = ContractTypeKind::SignedToken.0 as i32,
     U256 = ContractTypeKind::U256.0 as i32,
     I256 = ContractTypeKind::I256.0 as i32,
+    // , #[cpp(box)]
+    Encoded { encoded_inner: Box<ContractType> } = ContractTypeKind::Encoded.0 as i32,
+    Opaque = ContractTypeKind::Opaque.0 as i32,
+    AnyOf { any_of: VecM<ContractType> } = ContractTypeKind::AnyOf.0 as i32,
+    TypeParam { type_param: ContractSpecString } = ContractTypeKind::TypeParam.0 as i32,
 }
 
 impl ContractType {
@@ -214,6 +241,10 @@ impl ContractType {
             ContractType::SignedToken { .. } => ContractTypeKind::SignedToken,
             ContractType::U256 => ContractTypeKind::U256,
             ContractType::I256 => ContractTypeKind::I256,
+            ContractType::Encoded { .. } => ContractTypeKind::Encoded,
+            ContractType::Opaque => ContractTypeKind::Opaque,
+            ContractType::AnyOf { .. } => ContractTypeKind::AnyOf,
+            ContractType::TypeParam { .. } => ContractTypeKind::TypeParam,
         }
     }
 }
@@ -310,6 +341,11 @@ pub struct ContractSpecInterface {
 // ---------------------------------------------------------------------------
 // User-defined types (Rust: ContractTypeDef and components)
 // ---------------------------------------------------------------------------
+/// A generic struct declares its type parameters in `type_params`: non-empty
+/// names, with no name twice, that its fields refer to through `TypeParam`.
+/// Each use of the struct substitutes the `Named` type's arguments for them.
+/// A generic definition does not refer to itself, directly or through other
+/// definitions, so substitution always ends.
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -317,6 +353,7 @@ pub struct ContractSpecInterface {
 #[repr(C)]
 pub struct ContractStructDef {
     pub name: ContractSpecId,
+    pub type_params: VecM<ContractSpecString>,
     pub fields: VecM<ContractField>,
 }
 
@@ -416,6 +453,7 @@ pub struct ContractUnionCase {
     pub case_type: ContractUnionCaseType,
 }
 
+/// `type_params` is as for `ContractStructDef`.
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -423,6 +461,7 @@ pub struct ContractUnionCase {
 #[repr(C)]
 pub struct ContractUnionDef {
     pub name: ContractSpecId,
+    pub type_params: VecM<ContractSpecString>,
     pub cases: VecM<ContractUnionCase>,
 }
 

@@ -34,9 +34,6 @@ impl StorageItemType {
     pub const kItemTypeReplayCacheData: Self = Self(3);
     pub const kItemTypeAuthData: Self = Self(4);
     pub const kItemTypeDeployedContractHash: Self = Self(5);
-    // This will be removed when we get rid of the old db interface.
-    #[doc(hidden)]
-    pub const kItemTypeDeleted: Self = Self(-1);
 }
 
 impl From<i32> for StorageItemType {
@@ -78,9 +75,6 @@ impl core::fmt::Display for StorageItemType {
             x if x == Self::kItemTypeDeployedContractHash.0 => {
                 f.write_str("StorageItemType::kItemTypeDeployedContractHash")
             }
-            x if x == Self::kItemTypeDeleted.0 => {
-                f.write_str("StorageItemType::kItemTypeDeleted")
-            }
             _ => write!(f, "StorageItemType({})", self.0),
         }
     }
@@ -92,7 +86,7 @@ impl core::fmt::Display for StorageItemType {
 pub const kBytestringCeilingLen: u32 = 65000;
 
 /// The limit in force when a configuration does not state one.
-pub const kDefaultMaxBytestringLen: u32 = 1024;
+pub const kDefaultMaxBytestringLen: u32 = 4096;
 
 /// An arbitrary value, stored as an opaque string of bytes.
 ///

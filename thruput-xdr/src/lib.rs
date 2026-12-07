@@ -38,8 +38,11 @@ use types::*;
 pub mod impls;
 use impls::*;
 
-// Arithmetic on `TimePoint` and `BlockHeight`; the methods surface on the
-// types themselves.
+// `Copy` for the newtypes over a single integer.
+mod copy;
+
+// Arithmetic on `TimePoint`, `TimeSpan` and `BlockHeight`, and the `Debug`
+// forms of the time types; the methods surface on the types themselves.
 mod time;
 
 /// Contract deployment, execution, and interface management.

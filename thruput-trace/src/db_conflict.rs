@@ -27,7 +27,7 @@ use ::serde::{Deserialize, Serialize};
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[cfg_attr(feature = "serde", serde(transparent))]
-#[derive(schemars::JsonSchema)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[derive(Copy)]
 #[repr(transparent)]
@@ -131,7 +131,7 @@ impl core::fmt::Display for DbConflictCode {
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[cfg_attr(feature = "serde", serde(transparent))]
-#[derive(schemars::JsonSchema)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[derive(Copy)]
 #[repr(transparent)]
@@ -185,7 +185,7 @@ impl core::fmt::Display for DbDiagnosticLevel {
 /// fixed-size StorageKey plus the code — no heap allocation.
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
-#[derive(schemars::JsonSchema)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[repr(C)]
 pub struct DbConflictDiagnostic {
@@ -202,7 +202,7 @@ pub struct DbConflictDiagnostic {
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[xdr(discriminant = "DbDiagnosticLevel")]
-#[derive(schemars::JsonSchema)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[repr(i32)]
 #[non_exhaustive]
 pub enum DbConflictResult {
@@ -238,7 +238,7 @@ impl DbConflictResult {
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[cfg_attr(feature = "serde", serde(transparent))]
-#[derive(schemars::JsonSchema)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[derive(Copy)]
 #[repr(transparent)]
@@ -264,8 +264,10 @@ impl ContractRejectCode {
     /// (`kConfigParamMinRv32ArtifactVersion`,
     /// `kConfigParamMaxRv32ArtifactVersion`).
     pub const ContractRejectUnsupportedFormat: Self = Self(5);
-    /// The artifact's VM profile, flags, entry ABI, or syscall ABI is not one
-    /// this node runs.
+    /// The artifact's VM profile, flags, entry ABI, or syscall API major is not
+    /// one this node runs, or the syscall API minor it declares is outside the
+    /// range the chain's configuration admits
+    /// (`kConfigParamMinSyscallApiMinor`, `kConfigParamMaxSyscallApiMinor`).
     pub const ContractRejectUnsupportedAbi: Self = Self(6);
     /// The gas schedule (version, digest) stamped into the artifact is not one
     /// the node accepts: the artifact was lowered by a toolchain whose gas
@@ -352,7 +354,7 @@ impl core::fmt::Display for ContractRejectCode {
 /// The first contract attachment the executor refused.
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
-#[derive(schemars::JsonSchema)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[repr(C)]
 pub struct ContractRejectDiagnostic {
@@ -365,7 +367,7 @@ pub struct ContractRejectDiagnostic {
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[cfg_attr(feature = "serde", serde(transparent))]
-#[derive(schemars::JsonSchema)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[derive(Copy)]
 #[repr(transparent)]
@@ -413,7 +415,7 @@ impl core::fmt::Display for TxFailureKind {
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[xdr(discriminant = "TxFailureKind")]
-#[derive(schemars::JsonSchema)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[repr(i32)]
 #[non_exhaustive]
 pub enum TxFailureCause {
@@ -447,7 +449,7 @@ impl TxFailureCause {
 /// diagnostic per failure to bound memory end to end.
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
-#[derive(schemars::JsonSchema)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[repr(C)]
 pub struct TxFailureDiagnostic {

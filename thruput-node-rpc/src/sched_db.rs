@@ -16,6 +16,22 @@ use xdrs::*;
 #[cfg(feature = "serde")]
 use ::serde::{Deserialize, Serialize};
 
+// ShardIdentity tells which shard of a validator's database a hogdb process
+// is. A validator can split its database across several hogdb processes, and
+// each process is one shard. shard_id numbers the shard, from 0 to
+// total_shards - 1. total_shards is the number of shards the validator runs.
+// The mempool, executors and auth server use shard_id to tell the shards
+// apart.
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(ReadXDR, WriteXDR, ConstXDRSize)]
+#[derive(schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[repr(C)]
+pub struct ShardIdentity {
+    pub shard_id: u32,
+    pub total_shards: u32,
+}
+
 // ShardCard uniquely describes a database shard instance and its initial
 // state.
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
@@ -27,6 +43,7 @@ pub struct ShardCard {
     pub protocol: ProtocolCommit,
     pub upid: UPID,
     pub block_height: BlockHeight,
+    pub identity: ShardIdentity,
     // This is the db address that the executor should connect to.
     pub address_for_exec: ServerAddress,
     // This is the db address that the scheduler should connect to.

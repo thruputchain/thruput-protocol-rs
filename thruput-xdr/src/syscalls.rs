@@ -53,4 +53,8 @@ use thruput_syscall::syscall_wrapper;
 
 pub type SyscallResult<T> = core::result::Result<T, SysErr>;
 
-thruput_xdr_macros::generate_syscall_decls!("src/syscalls.yaml");
+// The bindings, generated from syscalls.yaml by thruput-xdr-syscall-gen,
+// which scripts/generate.sh runs.
+#[rustfmt::skip]
+mod generated;
+pub use generated::*;

@@ -57,8 +57,10 @@ kargo test "${g[@]}" --features=std,serde
 kargo build -p thruput-rpc
 kargo build -p thruput-scp
 kargo build -p thruput-trace
+kargo build -p thruput-trace --features=schema
 kargo build -p thruput-spec
 kargo build -p thruput-view
+kargo build -p thruput-operator
 
 cargo +"$NIGHTLY_TOOLCHAIN" fmt --check
 
@@ -67,14 +69,25 @@ cargo +"$NIGHTLY_TOOLCHAIN" fmt --check
 MIRIFLAGS="-Zmiri-disable-isolation" \
     cargo +"$NIGHTLY_TOOLCHAIN" "${LOCKED[@]}" miri test -p thruput-rpc --test call_path
 
-kargo clippy -p thruput-xdr-macros -- -D warnings
+kargo clippy -p thruput-xdr-syscall-gen --all-targets -- -D warnings
 
 # Clippy over thruput-xdr, including tests. The two allowed lints
 # (match_single_binding, large_enum_variant) fire only inside the
 # generated sources, which must not be edited by hand.
-kargo clippy -p thruput-xdr --all-targets --features=std,xdrs,serde -- \
-    -D warnings \
-    -A clippy::match-single-binding \
+xdr_clippy_allow=(
+    -A clippy::match-single-binding
     -A clippy::large-enum-variant
+)
+kargo clippy -p thruput-xdr --all-targets --features=std,xdrs,serde -- \
+    -D warnings "${xdr_clippy_allow[@]}"
+
+# The syscall bindings and thruput-syscall's two dispatch paths: the riscv32
+# ecall and the host mock. Clippy lints thruput-xdr and thruput-syscall here
+# too, as workspace members, so the same lints are allowed.
+kargo clippy -p thruput-xdr --features=xdrs,syscalls \
+    --target=riscv32im-unknown-none-elf -- \
+    -D warnings "${xdr_clippy_allow[@]}"
+kargo clippy -p thruput-xdr-syscall-tests --all-targets -- \
+    -D warnings "${xdr_clippy_allow[@]}"
 
 echo ">> CI clean!"

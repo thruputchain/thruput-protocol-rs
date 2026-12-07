@@ -128,7 +128,7 @@ generate_trace() {
   proto=${1:?}
   package=${2:?}
   name=$(basename "${proto}" .x)
-  $XDRC --rust --rust-feature xdrs --rust-feature schema --rust-no-feature spec -o "${out}/${package}/src/${name}.rs" "${proto}"
+  $XDRC --rust --rust-feature xdrs --rust-no-feature spec -o "${out}/${package}/src/${name}.rs" "${proto}"
 }
 
 # thruput-spec is always no_std and has no `std` feature, so leave out what
@@ -153,7 +153,8 @@ done
 perl -pi -e 's/ContractAddress\[32\]/`ContractAddress[32]`/' "${out}/thruput-trace/src/db_conflict.rs"
 
 # transaction_trace switches unions on these codes, so they need the same
-# unconditional XDR and schema derives as the traces.
+# unconditional XDR derives, and the same `schema`-gated schema derives, as the
+# traces.
 for ffi_enum in "${ffi_enums[@]}"; do
   generate_trace "protocol/${ffi_enum}" "thruput-trace"
 done
@@ -221,6 +222,14 @@ for view in "${views[@]}"; do
   generate_rpc "protocol/${view}" "thruput-view"
 done
 
+operators=(
+  operator.x
+)
+
+for op in "${operators[@]}"; do
+  generate_rpc "protocol/${op}" "thruput-operator"
+done
+
 if [[ $out != . ]]; then
   exit 0
 fi
@@ -255,6 +264,11 @@ echo "-- Generating syscall documentation --" >&2
 python3 protocol/generate_syscalls_doc.py --json-output thruput-xdr/syscalls_docs.json
 echo "-- Copying syscall.yaml to thruput-xdr/src/syscalls.yaml --" >&2
 cp protocol/syscalls.yaml thruput-xdr/src/syscalls.yaml
+echo "-- Generating syscall bindings --" >&2
+cargo run --locked --quiet -p thruput-xdr-syscall-gen -- \
+  thruput-xdr/src/syscalls.yaml thruput-xdr/syscalls_docs.json \
+  thruput-xdr/src/syscalls/generated.rs \
+  thruput-xdr/src/syscall_numbers.rs
 
 if $check; then
   set +x

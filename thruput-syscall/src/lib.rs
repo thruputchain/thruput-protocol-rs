@@ -86,6 +86,10 @@ mod dispatch {
     // ever mis-defined wider, the `syscall_wrapper` call site would fail to compile.
     #[cfg(all(not(feature = "syscalls_mock"), target_arch = "riscv32"))]
     #[inline]
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "one parameter per ecall argument register, a0..a7"
+    )]
     unsafe fn syscall_wrapper_impl(
         syscall_no: u32,
         arg1: u32,
@@ -122,6 +126,10 @@ mod dispatch {
     /// the raw `i32` error code. The typed `SyscallNo` / `SysErr` wrapping is applied
     /// by the generated bindings in `thruput-xdr`.
     #[inline(always)]
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "one parameter per ecall argument register, a0..a7"
+    )]
     pub fn syscall_wrapper(
         syscall_no: SyscallWord,
         arg1: SyscallWord,

@@ -129,7 +129,7 @@ pub type Rv32ArtifactExtensions = VecM<Rv32ArtifactExtension>;
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[repr(C)]
 pub struct Rv32ContractSpecExtension {
-    /// Schema of `spec`. 1: `spec` is an XDR `ContractSpec` (contract_spec.x).
+    /// Schema of `spec`. 2: `spec` is an XDR `ContractSpec` (contract_spec.x).
     pub schema_version: u32,
     pub spec: BytesM,
 }

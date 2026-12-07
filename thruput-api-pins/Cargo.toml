@@ -16,6 +16,7 @@ thruput-db-gateway = { workspace = true }
 thruput-indexer = { workspace = true }
 thruput-rpc = { workspace = true }
 thruput-node-rpc = { workspace = true }
+thruput-operator = { workspace = true }
 thruput-scp = { workspace = true }
 thruput-trace = { workspace = true }
 thruput-view = { workspace = true }
