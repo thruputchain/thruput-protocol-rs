@@ -11,6 +11,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use thruput_xdr::contract::ContractEntrypointID;
 use thruput_xdr::event::Topic;
+use thruput_xdr::shape_intro::{ProcedureShape, ShapeDigest};
 use thruput_xdr::transaction::DecoratedSignature;
 use thruput_xdr::types::{
     ContractAddress, Ed25519PublicKey, Ed25519SecretKey, Ed25519Signature,
@@ -118,6 +119,24 @@ fn ed25519_secret_key_is_128_hex_digits() {
 fn sha256_hash_is_64_hex_digits() {
     let bytes = sample::<32>();
     assert_hex_string(&SHA256Hash::new(bytes), &bytes);
+}
+
+#[test]
+fn procedure_shape_roundtrips_with_a_hex_digest() {
+    let bytes = sample::<32>();
+    let shape = ProcedureShape {
+        procedure: 6,
+        digest: ShapeDigest::new(bytes),
+    };
+    let json = serde_json::to_value(&shape).unwrap();
+    assert_eq!(
+        json,
+        serde_json::json!({"procedure": 6, "digest": hex(&bytes)})
+    );
+    assert_eq!(
+        serde_json::from_value::<ProcedureShape>(json).unwrap(),
+        shape
+    );
 }
 
 #[test]
