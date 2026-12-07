@@ -1,8 +1,8 @@
-//! Writes thruput-xdr's syscall bindings, `syscalls_generated.rs` and
-//! `syscall_numbers_generated.rs`, from `syscalls.yaml` and the docs JSON that
-//! scripts/generate.sh produces from the protocol submodule. thruput-xdr
-//! `include!`s the committed output, so crates that depend on it build no
-//! proc macro and no YAML or JSON parser for its syscalls.
+//! Writes thruput-xdr's syscall modules, `syscalls/generated.rs` (the
+//! bindings) and `syscall_numbers.rs`, from `syscalls.yaml` and the docs JSON
+//! that scripts/generate.sh produces from the protocol submodule. thruput-xdr
+//! compiles the committed output as ordinary modules, so crates that depend on
+//! it build no proc macro and no YAML or JSON parser for its syscalls.
 //!
 //! Usage: thruput-xdr-syscall-gen SYSCALLS_YAML DOCS_JSON DECLS_OUT NUMBERS_OUT
 

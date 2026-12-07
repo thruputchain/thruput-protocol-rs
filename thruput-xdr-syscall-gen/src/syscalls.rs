@@ -1088,13 +1088,12 @@ fn validate_spec_args(spec: &SyscallSpec, file_path: &str) {
     }
 }
 
-/// The two generated sources, ready to write.
+/// The two generated modules, ready to write.
 pub struct Generated {
-    /// `syscalls_generated.rs`, which thruput-xdr's `syscalls` module
-    /// includes.
+    /// `syscalls/generated.rs`: the bindings, a module that thruput-xdr's
+    /// `syscalls` module declares and re-exports.
     pub decls: String,
-    /// `syscall_numbers_generated.rs`, which thruput-xdr's `syscall_numbers`
-    /// module includes.
+    /// `syscall_numbers.rs`: thruput-xdr's whole `syscall_numbers` module.
     pub numbers: String,
 }
 
@@ -1107,18 +1106,15 @@ pub fn generate(yaml_path: &Path, docs_path: &Path) -> Generated {
     let docs = load_syscall_docs(docs_path);
 
     Generated {
-        decls: render(syscall_decls(&spec, &docs), "syscalls_generated.rs"),
-        numbers: render(
-            syscall_numbers(&spec),
-            "syscall_numbers_generated.rs",
-        ),
+        decls: render(syscall_decls(&spec, &docs), "syscalls/generated.rs"),
+        numbers: render(syscall_numbers(&spec), "syscall_numbers.rs"),
     }
 }
 
-/// Prints `tokens` as a source file. thruput-xdr `include!`s it, so it must
-/// expand to exactly the items `tokens` holds: the printed file is parsed
-/// back and compared with `tokens`, and a mismatch is a bug in the printer,
-/// not in the spec.
+/// Prints `tokens` as a module's source file. thruput-xdr compiles that file,
+/// so it must hold exactly the attributes and items `tokens` holds: the
+/// printed file is parsed back and compared with `tokens`, and a mismatch is
+/// a bug in the printer, not in the spec.
 fn render(tokens: TokenStream2, name: &str) -> String {
     let file: syn::File = syn::parse2(tokens).unwrap_or_else(|e| {
         panic!("{name}: the generated tokens are not a source file: {e}")
@@ -1132,6 +1128,10 @@ fn render(tokens: TokenStream2, name: &str) -> String {
     let mut printed = reparsed;
     Normalize.visit_file_mut(&mut expected);
     Normalize.visit_file_mut(&mut printed);
+    assert!(
+        printed.attrs == expected.attrs,
+        "{name}: the module attributes do not round-trip through the printer"
+    );
     assert_eq!(
         printed.items.len(),
         expected.items.len(),
@@ -1282,7 +1282,21 @@ fn syscall_decls(
         }
     });
 
+    // `use super::*` takes the parent `syscalls` module's imports:
+    // thruput-xdr's types, `SyscallResult`, `SyscallWord` and
+    // `syscall_wrapper`.
     quote! {
+        #![allow(
+            unused_variables,
+            reason = "a syscall that does not return still binds its error code"
+        )]
+        #![allow(
+            rustdoc::redundant_explicit_links,
+            reason = "the docs link each binding's uninit_ and raw_ variants with an explicit target"
+        )]
+
+        use super::*;
+
         #(#decls)*
     }
 }
@@ -1354,6 +1368,15 @@ fn syscall_numbers(spec: &SyscallSpec) -> TokenStream2 {
         .map(|syscall| format_ident!("k{}", &syscall.name));
 
     quote! {
+        #![allow(
+            non_upper_case_globals,
+            reason = "the constants take the syscall spec's names, such as kSHA256"
+        )]
+        #![allow(
+            clippy::match_like_matches_macro,
+            reason = "is_experimental matches one arm per experimental syscall"
+        )]
+
         /// Syscall numbers identifying each system call.
         /// Generated from the syscalls.yaml specification.
         #[cfg_attr(feature = "serde", derive(::serde::Serialize, ::serde::Deserialize))]
@@ -1373,6 +1396,12 @@ fn syscall_numbers(spec: &SyscallSpec) -> TokenStream2 {
             }
             fn from_discriminant(d: i32) -> Self {
                 Self(d as u32)
+            }
+        }
+
+        impl From<i32> for SyscallNo {
+            fn from(value: i32) -> Self {
+                Self(value as u32)
             }
         }
 
@@ -1496,8 +1525,8 @@ syscalls:
             &xdr.join("syscalls_docs.json"),
         );
         for (name, text) in [
-            ("src/syscalls_generated.rs", &generated.decls),
-            ("src/syscall_numbers_generated.rs", &generated.numbers),
+            ("src/syscalls/generated.rs", &generated.decls),
+            ("src/syscall_numbers.rs", &generated.numbers),
         ] {
             let committed = std::fs::read_to_string(xdr.join(name))
                 .unwrap_or_else(|e| panic!("reading thruput-xdr/{name}: {e}"));
@@ -1565,8 +1594,11 @@ syscalls:
 
         let mut seen = Vec::new();
         for item in &file.items {
-            let syn::Item::Fn(func) = item else {
-                panic!("unexpected item");
+            let func = match item {
+                syn::Item::Fn(func) => func,
+                // The module's `use super::*`.
+                syn::Item::Use(_) => continue,
+                _ => panic!("unexpected item"),
             };
             let name = func.sig.ident.to_string();
             let doc = doc_of(&func.attrs);
@@ -1648,8 +1680,11 @@ syscalls:
         assert!(spec.syscalls.iter().any(|syscall| syscall.experimental));
         let mut checked = 0;
         for item in &file.items {
-            let syn::Item::Fn(func) = item else {
-                panic!("unexpected item");
+            let func = match item {
+                syn::Item::Fn(func) => func,
+                // The module's `use super::*`.
+                syn::Item::Use(_) => continue,
+                _ => panic!("unexpected item"),
             };
             let name = func.sig.ident.to_string();
             let base = name

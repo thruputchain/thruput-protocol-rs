@@ -267,8 +267,8 @@ cp protocol/syscalls.yaml thruput-xdr/src/syscalls.yaml
 echo "-- Generating syscall bindings --" >&2
 cargo run --locked --quiet -p thruput-xdr-syscall-gen -- \
   thruput-xdr/src/syscalls.yaml thruput-xdr/syscalls_docs.json \
-  thruput-xdr/src/syscalls_generated.rs \
-  thruput-xdr/src/syscall_numbers_generated.rs
+  thruput-xdr/src/syscalls/generated.rs \
+  thruput-xdr/src/syscall_numbers.rs
 
 if $check; then
   set +x
