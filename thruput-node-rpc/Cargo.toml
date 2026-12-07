@@ -37,7 +37,7 @@ async-trait = "0.1.89"
 thruput-xdr = { workspace = true, features = ["std", "xdrs", "schema"] }
 thruput-node-types = { workspace = true, features = ["std"] }
 thruput-scp = { workspace = true, features = ["std"] }
-thruput-trace = { workspace = true, features = ["std"] }
+thruput-trace = { workspace = true, features = ["std", "schema"] }
 xdrs = { workspace = true, features = ["derive", "alloc", "schemars"] }
 thruput-rpc-api = { workspace = true }
 
