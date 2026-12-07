@@ -77,6 +77,12 @@ impl MockSyscallHandler {
     }
 }
 
+impl Default for MockSyscallHandler {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 /// Writes `value` through `arg`, an output argument of a syscall, as the
 /// runtime does when the syscall succeeds.
 ///
@@ -90,7 +96,8 @@ pub unsafe fn write_output<T>(arg: u64, value: T) {
 
 // Thread-local mock handler - each test thread gets its own handler
 thread_local! {
-    static MOCK_HANDLER: RefCell<Option<Arc<MockSyscallHandler>>> = RefCell::new(None);
+    static MOCK_HANDLER: RefCell<Option<Arc<MockSyscallHandler>>> =
+        const { RefCell::new(None) };
 }
 
 /// Installs `handler` for syscalls made on the current thread. A syscall on a
