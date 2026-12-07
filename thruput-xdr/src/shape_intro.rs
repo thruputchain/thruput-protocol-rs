@@ -24,7 +24,78 @@ use ::serde::{Deserialize, Serialize};
 // (SchedGateway, DbGateway, ViewGateway, IndexerBlockExplorer).  A gateway
 // sends the digests of the procedures it will call; the server accepts them
 // or names the mismatches.  See program-digests.json for the digest values.
-pub type ShapeDigest = [u8; 32];
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[cfg_attr(feature = "xdrs", derive(ReadXDR, WriteXDR, ConstXDRSize))]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Default, Copy)]
+#[repr(transparent)]
+#[cfg_attr(feature = "serde", serde(transparent))]
+pub struct ShapeDigest {
+    #[cfg_attr(feature = "serde", serde(with = "xdr_common::serde_hex"))]
+    inner: [u8; 32],
+}
+
+impl From<[u8; 32]> for ShapeDigest {
+    fn from(_inner: [u8; 32]) -> Self {
+        Self { inner: _inner }
+    }
+}
+
+impl ShapeDigest {
+    pub fn into_inner(self) -> [u8; 32] {
+        self.inner
+    }
+    pub const fn new(_inner: [u8; 32]) -> Self {
+        Self { inner: _inner }
+    }
+}
+
+impl Deref for ShapeDigest {
+    type Target = [u8; 32];
+    fn deref(&self) -> &Self::Target {
+        &self.inner
+    }
+}
+
+impl DerefMut for ShapeDigest {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.inner
+    }
+}
+
+impl AsRef<[u8]> for ShapeDigest {
+    fn as_ref(&self) -> &[u8] {
+        self.deref().as_slice()
+    }
+}
+
+impl<'a> From<&'a [u8; 32]> for &'a ShapeDigest {
+    fn from(arr: &[u8; 32]) -> Self {
+        let ptr = arr as *const [u8; 32] as *const ShapeDigest;
+        unsafe { &*ptr }
+    }
+}
+
+#[cfg(feature = "xdrs")]
+impl<'r: 'a, 'a> ReadXDR<'r> for &'a ShapeDigest {
+    fn read_xdr<R: xdrs::Reader<'r>>(r: &mut R) -> xdrs::ReadResult<Self> {
+        let arr: &[u8; 32] = xdrs::read_xdr(r)?;
+        Ok(Self::from(arr))
+    }
+}
+
+#[cfg(feature = "schema")]
+impl schemars::JsonSchema for ShapeDigest {
+    fn schema_name() -> ::std::borrow::Cow<'static, str> {
+        "ShapeDigest".into()
+    }
+    fn json_schema(_gen: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!(
+            { "type" : "string", "contentEncoding" : "hex", "contentMediaType" :
+            "application/binary", "minLength" : 64, "maxLength" : 64 }
+        )
+    }
+}
 
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "xdrs", derive(ReadXDR, WriteXDR, ConstXDRSize))]

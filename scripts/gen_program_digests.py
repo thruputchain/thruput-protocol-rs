@@ -9,17 +9,17 @@ import re
 import sys
 
 FORMAT = "thruput-program-digests-v1"
-HEX64 = re.compile(r"^[0-9a-f]{64}$")
+HEX64 = re.compile(r"[0-9a-f]{64}")
 
 
 def digest_literal(value, what):
-    if not isinstance(value, str) or not HEX64.match(value):
+    if not isinstance(value, str) or not HEX64.fullmatch(value):
         raise SystemExit(f"{what}: not a lowercase 64-character hex digest: {value!r}")
     pairs = [f"0x{value[i:i + 2]}" for i in range(0, 64, 2)]
     lines = [
         "        " + ", ".join(pairs[i:i + 8]) + "," for i in range(0, 32, 8)
     ]
-    return "[\n" + "\n".join(lines) + "\n    ]"
+    return "ShapeDigest::new([\n" + "\n".join(lines) + "\n    ])"
 
 
 def main():
@@ -46,6 +46,8 @@ def main():
     out.append("//! commit, so two builds of different commits agree on a digest when the")
     out.append("//! XDR they exchange is the same.")
     out.append("")
+    out.append("use crate::shape_intro::ShapeDigest;")
+    out.append("")
     out.append("/// The shape digest of one RPC procedure.")
     out.append("#[derive(Debug, Clone, Copy, PartialEq, Eq)]")
     out.append("pub struct ProcedureDigest {")
@@ -53,7 +55,7 @@ def main():
     out.append("    pub version: u32,")
     out.append("    pub procedure: u32,")
     out.append("    pub name: &'static str,")
-    out.append("    pub digest: [u8; 32],")
+    out.append("    pub digest: ShapeDigest,")
     out.append("}")
     out.append("")
     out.append("/// Every procedure, sorted by `(program, version, procedure)`.")
@@ -75,7 +77,7 @@ def main():
         ("TRANSACTION_HASH", "transactionHash", "Digest of the transaction-hash surface."),
     ):
         out.append(f"/// {doc_line}")
-        out.append(f"pub const {const}: [u8; 32] = {digest_literal(doc[key], key)};")
+        out.append(f"pub const {const}: ShapeDigest = {digest_literal(doc[key], key)};")
         out.append("")
     out.append("/// Looks up the digest of `(program, version, procedure)`.")
     out.append("pub fn procedure(program: u32, version: u32, procedure: u32) -> Option<&'static ProcedureDigest> {")

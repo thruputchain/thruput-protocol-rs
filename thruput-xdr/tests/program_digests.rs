@@ -1,4 +1,5 @@
 use thruput_xdr::program_digests::{PROCEDURES, procedure};
+use thruput_xdr::shape_intro::ShapeDigest;
 
 const SCHED_GATEWAY: u32 = 0x7ee7aaaa;
 
@@ -7,7 +8,7 @@ fn finds_a_known_procedure() {
     let p = procedure(SCHED_GATEWAY, 1, 6).expect("schedgateway_intro_shapes");
     assert_eq!(p.name, "schedgateway_intro_shapes");
     assert_eq!((p.program, p.version, p.procedure), (SCHED_GATEWAY, 1, 6));
-    assert_ne!(p.digest, [0u8; 32]);
+    assert_ne!(p.digest, ShapeDigest::new([0; 32]));
 }
 
 #[test]
