@@ -25,6 +25,7 @@ protos=(
   header.x
   validator.x
   network.x
+  shape_intro.x
 )
 
 traces=(
@@ -143,19 +144,6 @@ generate_contract_spec() {
 for proto in "${protos[@]}"; do
   generate "protocol/${proto}" "thruput-xdr"
 done
-
-# Give ShapeDigest the same Rust newtype annotation as the fixed-opaque hashes.
-# Apply it to a compiler input copy so the protocol sources stay pristine.
-(
-  shape_dir=$(mktemp -d)
-  trap 'rm -rf "$shape_dir"' EXIT
-  awk '
-    /^typedef opaque ShapeDigest\[32\];$/ { $0 = $0 " // #[rust(newtype)]"; matched++ }
-    { print }
-    END { if (matched != 1) exit 1 }
-  ' protocol/shape_intro.x > "$shape_dir/shape_intro.x"
-  generate "$shape_dir/shape_intro.x" "thruput-xdr"
-)
 
 for trace in "${traces[@]}"; do
   generate_trace "protocol/${trace}" "thruput-trace"

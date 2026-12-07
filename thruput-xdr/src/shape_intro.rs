@@ -26,7 +26,7 @@ use ::serde::{Deserialize, Serialize};
 // or names the mismatches.  See program-digests.json for the digest values.
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "xdrs", derive(ReadXDR, WriteXDR, ConstXDRSize))]
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[derive(Default, Copy)]
 #[repr(transparent)]
 #[cfg_attr(feature = "serde", serde(transparent))]
