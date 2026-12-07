@@ -68,7 +68,7 @@ cargo +"$NIGHTLY_TOOLCHAIN" fmt --check
 MIRIFLAGS="-Zmiri-disable-isolation" \
     cargo +"$NIGHTLY_TOOLCHAIN" "${LOCKED[@]}" miri test -p thruput-rpc --test call_path
 
-kargo clippy -p thruput-xdr-macros -- -D warnings
+kargo clippy -p thruput-xdr-syscall-gen --all-targets -- -D warnings
 
 # Clippy over thruput-xdr, including tests. The two allowed lints
 # (match_single_binding, large_enum_variant) fire only inside the

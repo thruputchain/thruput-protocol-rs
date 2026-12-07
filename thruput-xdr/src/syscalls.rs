@@ -37,6 +37,13 @@
 //! system call. See the `thruput-syscall` crate for the per-target dispatch
 //! paths (riscv32 `ecall`, native mock).
 
+// rustc and rustdoc did not lint the bindings while a proc macro generated
+// them, and these two lints fire on them now that they are source: a syscall
+// that does not return still binds its error code, and the docs link
+// `uninit_*` and `raw_*` with an explicit target.
+#![allow(unused_variables)]
+#![allow(rustdoc::redundant_explicit_links)]
+
 use crate::*;
 
 // The `syscalls` feature pulls in `thruput-syscall`, which only provides a
@@ -53,4 +60,6 @@ use thruput_syscall::syscall_wrapper;
 
 pub type SyscallResult<T> = core::result::Result<T, SysErr>;
 
-thruput_xdr_macros::generate_syscall_decls!("src/syscalls.yaml");
+// Generated from syscalls.yaml by thruput-xdr-syscall-gen, which
+// scripts/generate.sh runs.
+include!("syscalls_generated.rs");

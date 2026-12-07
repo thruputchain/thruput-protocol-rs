@@ -7,7 +7,6 @@ definitions.
 | Crate | Contents |
 |-------|----------|
 | `thruput-xdr` | Protocol types (transactions, contracts, events, storage, auth) and the contract syscall bindings |
-| `thruput-xdr-macros` | Proc macros that generate the syscall bindings in `thruput-xdr` |
 | `thruput-syscall` | Raw syscall dispatch ABI for the Thruput guest |
 | `thruput-spec` | Contract spec types |
 | `thruput-trace` | Transaction traces, and the FFI enums shared with the executor (invocation, host-function and system error codes) |
@@ -49,8 +48,11 @@ emitted by the `xdrc` XDR compiler, from [thruputchain/xdrs], from the
 definitions in `protocol/`, a submodule of [thruputchain/thruput-protocol].
 They are not edited by hand.
 Each crate's `lib.rs`, its `impls` files and a few other modules, and the
-`thruput-syscall`, `thruput-xdr-macros` and `thruput-api-pins` crates, are
-hand-written.
+`thruput-syscall` and `thruput-api-pins` crates, are hand-written.
+`thruput-xdr`'s syscall bindings (`src/syscalls_generated.rs` and
+`src/syscall_numbers_generated.rs`) come from `protocol/syscalls.yaml` by way
+of the unpublished `thruput-xdr-syscall-gen` crate, which `scripts/generate.sh`
+runs.
 
 [thruputchain/thruput-protocol]: https://github.com/thruputchain/thruput-protocol
 [thruputchain/xdrs]: https://github.com/thruputchain/xdrs

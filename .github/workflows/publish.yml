@@ -49,7 +49,6 @@ env:
   # crate's dependencies must be live on crates.io before it publishes.
   PACKAGES: >-
     thruput-syscall
-    thruput-xdr-macros
     thruput-xdr
     thruput-spec
     thruput-trace
