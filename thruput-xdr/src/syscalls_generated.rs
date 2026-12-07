@@ -99,7 +99,7 @@ pub fn SHA256(buffer: &[u8]) -> SyscallResult<SHA256Hash> {
 ///## Errors
 ///
 ///- **kSyscallErrorCodeIsRootTransaction**:
-///The syscall was called from a root transaction. There is no caller address in this case.
+///  The syscall was called from a root transaction. There is no caller address in this case.
 ///
 #[inline(always)]
 pub fn uninit_GetMsgSender(
@@ -141,7 +141,7 @@ pub fn uninit_GetMsgSender(
 ///## Errors
 ///
 ///- **kSyscallErrorCodeIsRootTransaction**:
-///The syscall was called from a root transaction. There is no caller address in this case.
+///  The syscall was called from a root transaction. There is no caller address in this case.
 ///
 #[inline(always)]
 pub fn raw_GetMsgSender(sender: &mut ContractAddress) -> SyscallResult<()> {
@@ -165,7 +165,7 @@ pub fn raw_GetMsgSender(sender: &mut ContractAddress) -> SyscallResult<()> {
 ///## Errors
 ///
 ///- **kSyscallErrorCodeIsRootTransaction**:
-///The syscall was called from a root transaction. There is no caller address in this case.
+///  The syscall was called from a root transaction. There is no caller address in this case.
 ///
 pub fn GetMsgSender() -> SyscallResult<ContractAddress> {
     let mut sender = ::core::mem::MaybeUninit::<ContractAddress>::uninit();
@@ -449,13 +449,13 @@ pub fn ConsoleLog(buffer: &[u8]) -> SyscallResult<()> {
 ///## Errors
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-///The invocation was rejected before any child frame ran: the contract was not found, the invoke flags were invalid, the calldata is longer than kConfigParamMaxCalldataLen, more auth token ids were supplied than kConfigParamMaxAuthTokens, or one or more of the supplied auth token ids are malformed, duplicated, or not owned by the current frame. The syscall is a complete no-op in this case.
+///  The invocation was rejected before any child frame ran: the contract was not found, the invoke flags were invalid, the calldata is longer than kConfigParamMaxCalldataLen, more auth token ids were supplied than kConfigParamMaxAuthTokens, or one or more of the supplied auth token ids are malformed, duplicated, or not owned by the current frame. The syscall is a complete no-op in this case.
 ///
 ///- **kSyscallErrorCodeReentrance**:
-///The invoked address is already on the stack. The invocation is rejected before any child frame runs and the syscall is a no-op.
+///  The invoked address is already on the stack. The invocation is rejected before any child frame runs and the syscall is a no-op.
 ///
 ///- **kSyscallErrorCodeInvokeDepthExceeded**:
-///The transaction already holds kConfigParamMaxCrossInvokeDepth invocation frames open, so admitting another would exceed the network's cross-invoke depth bound. This is a resource limit rather than a malformed call -- the same invocation succeeds from a shallower frame. The invocation is rejected before any child frame runs and the syscall is a no-op.
+///  The transaction already holds kConfigParamMaxCrossInvokeDepth invocation frames open, so admitting another would exceed the network's cross-invoke depth bound. This is a resource limit rather than a malformed call -- the same invocation succeeds from a shallower frame. The invocation is rejected before any child frame runs and the syscall is a no-op.
 ///
 #[inline(always)]
 pub fn uninit_Invoke(
@@ -519,13 +519,13 @@ pub fn uninit_Invoke(
 ///## Errors
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-///The invocation was rejected before any child frame ran: the contract was not found, the invoke flags were invalid, the calldata is longer than kConfigParamMaxCalldataLen, more auth token ids were supplied than kConfigParamMaxAuthTokens, or one or more of the supplied auth token ids are malformed, duplicated, or not owned by the current frame. The syscall is a complete no-op in this case.
+///  The invocation was rejected before any child frame ran: the contract was not found, the invoke flags were invalid, the calldata is longer than kConfigParamMaxCalldataLen, more auth token ids were supplied than kConfigParamMaxAuthTokens, or one or more of the supplied auth token ids are malformed, duplicated, or not owned by the current frame. The syscall is a complete no-op in this case.
 ///
 ///- **kSyscallErrorCodeReentrance**:
-///The invoked address is already on the stack. The invocation is rejected before any child frame runs and the syscall is a no-op.
+///  The invoked address is already on the stack. The invocation is rejected before any child frame runs and the syscall is a no-op.
 ///
 ///- **kSyscallErrorCodeInvokeDepthExceeded**:
-///The transaction already holds kConfigParamMaxCrossInvokeDepth invocation frames open, so admitting another would exceed the network's cross-invoke depth bound. This is a resource limit rather than a malformed call -- the same invocation succeeds from a shallower frame. The invocation is rejected before any child frame runs and the syscall is a no-op.
+///  The transaction already holds kConfigParamMaxCrossInvokeDepth invocation frames open, so admitting another would exceed the network's cross-invoke depth bound. This is a resource limit rather than a malformed call -- the same invocation succeeds from a shallower frame. The invocation is rejected before any child frame runs and the syscall is a no-op.
 ///
 #[inline(always)]
 pub fn raw_Invoke(
@@ -583,13 +583,13 @@ pub fn raw_Invoke(
 ///## Errors
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-///The invocation was rejected before any child frame ran: the contract was not found, the invoke flags were invalid, the calldata is longer than kConfigParamMaxCalldataLen, more auth token ids were supplied than kConfigParamMaxAuthTokens, or one or more of the supplied auth token ids are malformed, duplicated, or not owned by the current frame. The syscall is a complete no-op in this case.
+///  The invocation was rejected before any child frame ran: the contract was not found, the invoke flags were invalid, the calldata is longer than kConfigParamMaxCalldataLen, more auth token ids were supplied than kConfigParamMaxAuthTokens, or one or more of the supplied auth token ids are malformed, duplicated, or not owned by the current frame. The syscall is a complete no-op in this case.
 ///
 ///- **kSyscallErrorCodeReentrance**:
-///The invoked address is already on the stack. The invocation is rejected before any child frame runs and the syscall is a no-op.
+///  The invoked address is already on the stack. The invocation is rejected before any child frame runs and the syscall is a no-op.
 ///
 ///- **kSyscallErrorCodeInvokeDepthExceeded**:
-///The transaction already holds kConfigParamMaxCrossInvokeDepth invocation frames open, so admitting another would exceed the network's cross-invoke depth bound. This is a resource limit rather than a malformed call -- the same invocation succeeds from a shallower frame. The invocation is rejected before any child frame runs and the syscall is a no-op.
+///  The transaction already holds kConfigParamMaxCrossInvokeDepth invocation frames open, so admitting another would exceed the network's cross-invoke depth bound. This is a resource limit rather than a malformed call -- the same invocation succeeds from a shallower frame. The invocation is rejected before any child frame runs and the syscall is a no-op.
 ///
 pub fn Invoke(
     address: &ContractAddress,
@@ -704,7 +704,7 @@ pub fn Return(buffer: &[u8], revert_frame: bool, returned_auth_token_ids: &[u8])
 ///## Errors
 ///
 ///- **kSyscallErrorCodeNoReturnBufferAvailable**:
-///No return buffer is available. Either the most recent subcall faulted (for example by trapping or calling Exit), or there have been no subcalls within this call frame.
+///  No return buffer is available. Either the most recent subcall faulted (for example by trapping or calling Exit), or there have been no subcalls within this call frame.
 ///
 #[inline(always)]
 pub fn uninit_GetReturnedBuffer(
@@ -754,7 +754,7 @@ pub fn uninit_GetReturnedBuffer(
 ///## Errors
 ///
 ///- **kSyscallErrorCodeNoReturnBufferAvailable**:
-///No return buffer is available. Either the most recent subcall faulted (for example by trapping or calling Exit), or there have been no subcalls within this call frame.
+///  No return buffer is available. Either the most recent subcall faulted (for example by trapping or calling Exit), or there have been no subcalls within this call frame.
 ///
 #[inline(always)]
 pub fn raw_GetReturnedBuffer(
@@ -956,12 +956,12 @@ pub fn GetDeployAddress(
 ///## Errors
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-/**The requested contract was not available for deployment, or the contract is a special precompiled (native) contract that cannot be deployed (i.e. the native token contract).
-To deploy a contract, that contract must either already exist on chain or must be provided in the transaction's contracts_to_deploy field.*/
+/**  The requested contract was not available for deployment, or the contract is a special precompiled (native) contract that cannot be deployed (i.e. the native token contract).
+  To deploy a contract, that contract must either already exist on chain or must be provided in the transaction's contracts_to_deploy field.*/
 ///
 ///- **kSyscallErrorCodeContractAlreadyDeployed**:
-/**A contract with the same nonce and contract hash has already been deployed at the computed address, either in a previous block or earlier in this transaction.
-A contract can be deployed multiple times concurrently in the same block.  If a contract must be initialized only once, then that contract should run some initialization process and that initialization should acquire a semaphore.*/
+/**  A contract with the same nonce and contract hash has already been deployed at the computed address, either in a previous block or earlier in this transaction.
+  A contract can be deployed multiple times concurrently in the same block.  If a contract must be initialized only once, then that contract should run some initialization process and that initialization should acquire a semaphore.*/
 ///
 #[inline(always)]
 pub fn uninit_DeployContract(
@@ -1006,12 +1006,12 @@ pub fn uninit_DeployContract(
 ///## Errors
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-/**The requested contract was not available for deployment, or the contract is a special precompiled (native) contract that cannot be deployed (i.e. the native token contract).
-To deploy a contract, that contract must either already exist on chain or must be provided in the transaction's contracts_to_deploy field.*/
+/**  The requested contract was not available for deployment, or the contract is a special precompiled (native) contract that cannot be deployed (i.e. the native token contract).
+  To deploy a contract, that contract must either already exist on chain or must be provided in the transaction's contracts_to_deploy field.*/
 ///
 ///- **kSyscallErrorCodeContractAlreadyDeployed**:
-/**A contract with the same nonce and contract hash has already been deployed at the computed address, either in a previous block or earlier in this transaction.
-A contract can be deployed multiple times concurrently in the same block.  If a contract must be initialized only once, then that contract should run some initialization process and that initialization should acquire a semaphore.*/
+/**  A contract with the same nonce and contract hash has already been deployed at the computed address, either in a previous block or earlier in this transaction.
+  A contract can be deployed multiple times concurrently in the same block.  If a contract must be initialized only once, then that contract should run some initialization process and that initialization should acquire a semaphore.*/
 ///
 #[inline(always)]
 pub fn raw_DeployContract(
@@ -1048,12 +1048,12 @@ pub fn raw_DeployContract(
 ///## Errors
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-/**The requested contract was not available for deployment, or the contract is a special precompiled (native) contract that cannot be deployed (i.e. the native token contract).
-To deploy a contract, that contract must either already exist on chain or must be provided in the transaction's contracts_to_deploy field.*/
+/**  The requested contract was not available for deployment, or the contract is a special precompiled (native) contract that cannot be deployed (i.e. the native token contract).
+  To deploy a contract, that contract must either already exist on chain or must be provided in the transaction's contracts_to_deploy field.*/
 ///
 ///- **kSyscallErrorCodeContractAlreadyDeployed**:
-/**A contract with the same nonce and contract hash has already been deployed at the computed address, either in a previous block or earlier in this transaction.
-A contract can be deployed multiple times concurrently in the same block.  If a contract must be initialized only once, then that contract should run some initialization process and that initialization should acquire a semaphore.*/
+/**  A contract with the same nonce and contract hash has already been deployed at the computed address, either in a previous block or earlier in this transaction.
+  A contract can be deployed multiple times concurrently in the same block.  If a contract must be initialized only once, then that contract should run some initialization process and that initialization should acquire a semaphore.*/
 ///
 pub fn DeployContract(
     nonce: &SHA256Hash,
@@ -1157,7 +1157,7 @@ pub fn GetSourceTransactionHash() -> SyscallResult<SHA256Hash> {
 ///## Errors
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-///The signature verification failed, or the input parameters are invalid (e.g., incorrect key/signature size for the specified scheme, or unsupported scheme).
+///  The signature verification failed, or the input parameters are invalid (e.g., incorrect key/signature size for the specified scheme, or unsupported scheme).
 ///
 #[inline(always)]
 pub fn uninit_VerifySignature(
@@ -1210,7 +1210,7 @@ pub fn uninit_VerifySignature(
 ///## Errors
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-///The signature verification failed, or the input parameters are invalid (e.g., incorrect key/signature size for the specified scheme, or unsupported scheme).
+///  The signature verification failed, or the input parameters are invalid (e.g., incorrect key/signature size for the specified scheme, or unsupported scheme).
 ///
 #[inline(always)]
 pub fn raw_VerifySignature(
@@ -1237,7 +1237,7 @@ pub fn raw_VerifySignature(
 ///## Errors
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-///The signature verification failed, or the input parameters are invalid (e.g., incorrect key/signature size for the specified scheme, or unsupported scheme).
+///  The signature verification failed, or the input parameters are invalid (e.g., incorrect key/signature size for the specified scheme, or unsupported scheme).
 ///
 pub fn VerifySignature(
     scheme: i32,
@@ -1264,10 +1264,10 @@ pub fn VerifySignature(
 ///## Errors
 ///
 ///- **kSyscallErrorCodeStorageKeyNotExist**:
-///The storage key does not exist in the current transaction's view.
+///  The storage key does not exist in the current transaction's view.
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-///The storage key exists but contains a different type (e.g., NNInt instead of bytestring).
+///  The storage key exists but contains a different type (e.g., NNInt instead of bytestring).
 ///
 #[inline(always)]
 pub fn uninit_BytestringGetLen(
@@ -1310,10 +1310,10 @@ pub fn uninit_BytestringGetLen(
 ///## Errors
 ///
 ///- **kSyscallErrorCodeStorageKeyNotExist**:
-///The storage key does not exist in the current transaction's view.
+///  The storage key does not exist in the current transaction's view.
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-///The storage key exists but contains a different type (e.g., NNInt instead of bytestring).
+///  The storage key exists but contains a different type (e.g., NNInt instead of bytestring).
 ///
 #[inline(always)]
 pub fn raw_BytestringGetLen(
@@ -1347,10 +1347,10 @@ pub fn raw_BytestringGetLen(
 ///## Errors
 ///
 ///- **kSyscallErrorCodeStorageKeyNotExist**:
-///The storage key does not exist in the current transaction's view.
+///  The storage key does not exist in the current transaction's view.
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-///The storage key exists but contains a different type (e.g., NNInt instead of bytestring).
+///  The storage key exists but contains a different type (e.g., NNInt instead of bytestring).
 ///
 pub fn BytestringGetLen(
     key: &StorageKeyContractData,
@@ -1377,10 +1377,10 @@ pub fn BytestringGetLen(
 ///## Errors
 ///
 ///- **kSyscallErrorCodeStorageKeyNotExist**:
-///The storage key does not exist or has been deleted.
+///  The storage key does not exist or has been deleted.
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-///The storage key exists but contains a different type (e.g., NNInt instead of bytestring).
+///  The storage key exists but contains a different type (e.g., NNInt instead of bytestring).
 ///
 #[inline(always)]
 pub fn uninit_BytestringGet(
@@ -1426,10 +1426,10 @@ pub fn uninit_BytestringGet(
 ///## Errors
 ///
 ///- **kSyscallErrorCodeStorageKeyNotExist**:
-///The storage key does not exist or has been deleted.
+///  The storage key does not exist or has been deleted.
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-///The storage key exists but contains a different type (e.g., NNInt instead of bytestring).
+///  The storage key exists but contains a different type (e.g., NNInt instead of bytestring).
 ///
 #[inline(always)]
 pub fn raw_BytestringGet(
@@ -1469,7 +1469,7 @@ pub fn raw_BytestringGet(
 ///## Errors
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-///The bytestring is too long.
+///  The bytestring is too long.
 ///
 #[inline(always)]
 pub fn uninit_BytestringSet(
@@ -1511,7 +1511,7 @@ pub fn uninit_BytestringSet(
 ///## Errors
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-///The bytestring is too long.
+///  The bytestring is too long.
 ///
 #[inline(always)]
 pub fn raw_BytestringSet(
@@ -1534,7 +1534,7 @@ pub fn raw_BytestringSet(
 ///## Errors
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-///The bytestring is too long.
+///  The bytestring is too long.
 ///
 pub fn BytestringSet(
     key: &StorageKeyContractData,
@@ -1565,10 +1565,10 @@ pub fn BytestringSet(
 ///## Errors
 ///
 ///- **kSyscallErrorCodeStorageKeyNotExist**:
-///The storage key does not exist or has been deleted. Only returned if force_load_from_snapshot is true.
+///  The storage key does not exist or has been deleted. Only returned if force_load_from_snapshot is true.
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-///The storage key exists but contains a different type (e.g., bytestring instead of NNInt). Only returned if force_load_from_snapshot is true.
+///  The storage key exists but contains a different type (e.g., bytestring instead of NNInt). Only returned if force_load_from_snapshot is true.
 ///
 #[inline(always)]
 pub fn uninit_NonnegativeIntGet(
@@ -1627,10 +1627,10 @@ pub fn uninit_NonnegativeIntGet(
 ///## Errors
 ///
 ///- **kSyscallErrorCodeStorageKeyNotExist**:
-///The storage key does not exist or has been deleted. Only returned if force_load_from_snapshot is true.
+///  The storage key does not exist or has been deleted. Only returned if force_load_from_snapshot is true.
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-///The storage key exists but contains a different type (e.g., bytestring instead of NNInt). Only returned if force_load_from_snapshot is true.
+///  The storage key exists but contains a different type (e.g., bytestring instead of NNInt). Only returned if force_load_from_snapshot is true.
 ///
 #[inline(always)]
 pub fn raw_NonnegativeIntGet(
@@ -1686,10 +1686,10 @@ pub fn raw_NonnegativeIntGet(
 ///## Errors
 ///
 ///- **kSyscallErrorCodeStorageKeyNotExist**:
-///The storage key does not exist or has been deleted. Only returned if force_load_from_snapshot is true.
+///  The storage key does not exist or has been deleted. Only returned if force_load_from_snapshot is true.
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-///The storage key exists but contains a different type (e.g., bytestring instead of NNInt). Only returned if force_load_from_snapshot is true.
+///  The storage key exists but contains a different type (e.g., bytestring instead of NNInt). Only returned if force_load_from_snapshot is true.
 ///
 pub fn NonnegativeIntGet(
     key: &StorageKeyContractData,
@@ -1728,7 +1728,7 @@ pub fn NonnegativeIntGet(
 ///## Errors
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-///The operation would always result in a negative value (i.e. set_add(1, -2)).
+///  The operation would always result in a negative value (i.e. set_add(1, -2)).
 ///
 #[inline(always)]
 pub fn uninit_NonnegativeIntSetAdd(
@@ -1775,7 +1775,7 @@ pub fn uninit_NonnegativeIntSetAdd(
 ///## Errors
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-///The operation would always result in a negative value (i.e. set_add(1, -2)).
+///  The operation would always result in a negative value (i.e. set_add(1, -2)).
 ///
 #[inline(always)]
 pub fn raw_NonnegativeIntSetAdd(
@@ -1800,7 +1800,7 @@ pub fn raw_NonnegativeIntSetAdd(
 ///## Errors
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-///The operation would always result in a negative value (i.e. set_add(1, -2)).
+///  The operation would always result in a negative value (i.e. set_add(1, -2)).
 ///
 pub fn NonnegativeIntSetAdd(
     key: &StorageKeyContractData,
@@ -1963,7 +1963,7 @@ pub fn GetCurrentAddress() -> SyscallResult<ContractAddress> {
 ///## Errors
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-///The queue entry is too large, or too many entries are inserted in the current transaction.
+///  The queue entry is too large, or too many entries are inserted in the current transaction.
 ///
 #[inline(always)]
 pub fn uninit_RetrocausalQueueInsert(
@@ -2005,7 +2005,7 @@ pub fn uninit_RetrocausalQueueInsert(
 ///## Errors
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-///The queue entry is too large, or too many entries are inserted in the current transaction.
+///  The queue entry is too large, or too many entries are inserted in the current transaction.
 ///
 #[inline(always)]
 pub fn raw_RetrocausalQueueInsert(
@@ -2028,7 +2028,7 @@ pub fn raw_RetrocausalQueueInsert(
 ///## Errors
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-///The queue entry is too large, or too many entries are inserted in the current transaction.
+///  The queue entry is too large, or too many entries are inserted in the current transaction.
 ///
 pub fn RetrocausalQueueInsert(
     key: &StorageKeyContractData,
@@ -2056,13 +2056,13 @@ pub fn RetrocausalQueueInsert(
 ///## Errors
 ///
 ///- **kSyscallErrorCodeNoRetrocausalQueueEntry**:
-///The retrocausal queue is empty and has no entries to consume.
+///  The retrocausal queue is empty and has no entries to consume.
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-///The storage key exists but contains a different type.
+///  The storage key exists but contains a different type.
 ///
 ///- **kSyscallErrorCodeRetrocausalQueueReadLimitReached**:
-///The transaction has read the maximum number of concurrent retrocausal-queue entries allowed per transaction. Returning this does not fail the transaction; a contract may use it as a stop condition.
+///  The transaction has read the maximum number of concurrent retrocausal-queue entries allowed per transaction. Returning this does not fail the transaction; a contract may use it as a stop condition.
 ///
 #[inline(always)]
 pub fn uninit_RetrocausalQueueConsume(
@@ -2117,13 +2117,13 @@ pub fn uninit_RetrocausalQueueConsume(
 ///## Errors
 ///
 ///- **kSyscallErrorCodeNoRetrocausalQueueEntry**:
-///The retrocausal queue is empty and has no entries to consume.
+///  The retrocausal queue is empty and has no entries to consume.
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-///The storage key exists but contains a different type.
+///  The storage key exists but contains a different type.
 ///
 ///- **kSyscallErrorCodeRetrocausalQueueReadLimitReached**:
-///The transaction has read the maximum number of concurrent retrocausal-queue entries allowed per transaction. Returning this does not fail the transaction; a contract may use it as a stop condition.
+///  The transaction has read the maximum number of concurrent retrocausal-queue entries allowed per transaction. Returning this does not fail the transaction; a contract may use it as a stop condition.
 ///
 #[inline(always)]
 pub fn raw_RetrocausalQueueConsume(
@@ -2165,7 +2165,7 @@ pub fn raw_RetrocausalQueueConsume(
 ///## Errors
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-///The requested statistic does not exist or is not available in this configuration.
+///  The requested statistic does not exist or is not available in this configuration.
 ///
 #[inline(always)]
 pub fn uninit_GetTransactionStatistics(
@@ -2215,7 +2215,7 @@ pub fn uninit_GetTransactionStatistics(
 ///## Errors
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-///The requested statistic does not exist or is not available in this configuration.
+///  The requested statistic does not exist or is not available in this configuration.
 ///
 #[inline(always)]
 pub fn raw_GetTransactionStatistics(
@@ -2246,7 +2246,7 @@ pub fn raw_GetTransactionStatistics(
 ///## Errors
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-///The requested statistic does not exist or is not available in this configuration.
+///  The requested statistic does not exist or is not available in this configuration.
 ///
 pub fn GetTransactionStatistics(statistic: TransactionStatistic) -> SyscallResult<u64> {
     let mut result = ::core::mem::MaybeUninit::<u64>::uninit();
@@ -2271,7 +2271,7 @@ pub fn GetTransactionStatistics(statistic: TransactionStatistic) -> SyscallResul
 ///## Errors
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-///The public key registration is invalid, or the input key index is out of bounds.
+///  The public key registration is invalid, or the input key index is out of bounds.
 ///
 #[inline(always)]
 pub fn uninit_ChangePublicKeyRegistration(
@@ -2330,7 +2330,7 @@ pub fn uninit_ChangePublicKeyRegistration(
 ///## Errors
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-///The public key registration is invalid, or the input key index is out of bounds.
+///  The public key registration is invalid, or the input key index is out of bounds.
 ///
 #[inline(always)]
 pub fn raw_ChangePublicKeyRegistration(
@@ -2357,7 +2357,7 @@ pub fn raw_ChangePublicKeyRegistration(
 ///## Errors
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-///The public key registration is invalid, or the input key index is out of bounds.
+///  The public key registration is invalid, or the input key index is out of bounds.
 ///
 pub fn ChangePublicKeyRegistration(
     key_index: u32,
@@ -2386,7 +2386,7 @@ pub fn ChangePublicKeyRegistration(
 ///## Errors
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-///The serialized event (32 bytes per supplied topic plus the data) is longer than kMaxEventLength, the transaction has already emitted kMaxEventsPerTransaction events, or topics are not supplied in a continuous sequence (e.g., topic0 and topic2 provided without topic1).
+///  The serialized event (32 bytes per supplied topic plus the data) is longer than kMaxEventLength, the transaction has already emitted kMaxEventsPerTransaction events, or topics are not supplied in a continuous sequence (e.g., topic0 and topic2 provided without topic1).
 ///
 #[inline(always)]
 pub fn uninit_LogEvent(
@@ -2441,7 +2441,7 @@ pub fn uninit_LogEvent(
 ///## Errors
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-///The serialized event (32 bytes per supplied topic plus the data) is longer than kMaxEventLength, the transaction has already emitted kMaxEventsPerTransaction events, or topics are not supplied in a continuous sequence (e.g., topic0 and topic2 provided without topic1).
+///  The serialized event (32 bytes per supplied topic plus the data) is longer than kMaxEventLength, the transaction has already emitted kMaxEventsPerTransaction events, or topics are not supplied in a continuous sequence (e.g., topic0 and topic2 provided without topic1).
 ///
 #[inline(always)]
 pub fn raw_LogEvent(
@@ -2468,7 +2468,7 @@ pub fn raw_LogEvent(
 ///## Errors
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-///The serialized event (32 bytes per supplied topic plus the data) is longer than kMaxEventLength, the transaction has already emitted kMaxEventsPerTransaction events, or topics are not supplied in a continuous sequence (e.g., topic0 and topic2 provided without topic1).
+///  The serialized event (32 bytes per supplied topic plus the data) is longer than kMaxEventLength, the transaction has already emitted kMaxEventsPerTransaction events, or topics are not supplied in a continuous sequence (e.g., topic0 and topic2 provided without topic1).
 ///
 pub fn LogEvent(
     topic0: Option<&[u8; 32]>,
@@ -2570,10 +2570,10 @@ pub fn GetAuthClaim() -> SyscallResult<AuthClaim> {
 ///## Errors
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-/**This error will be returned if any of the following
-conditions are met:
-- The queried hash buffer does not exist and reset is false.
-- There are too many active hash buffers.*/
+/**  This error will be returned if any of the following
+  conditions are met:
+  - The queried hash buffer does not exist and reset is false.
+  - There are too many active hash buffers.*/
 ///
 #[inline(always)]
 pub fn uninit_SHA256Update(index: u32, buffer: &[u8], reset: bool) -> SyscallResult<()> {
@@ -2627,10 +2627,10 @@ pub fn uninit_SHA256Update(index: u32, buffer: &[u8], reset: bool) -> SyscallRes
 ///## Errors
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-/**This error will be returned if any of the following
-conditions are met:
-- The queried hash buffer does not exist and reset is false.
-- There are too many active hash buffers.*/
+/**  This error will be returned if any of the following
+  conditions are met:
+  - The queried hash buffer does not exist and reset is false.
+  - There are too many active hash buffers.*/
 ///
 #[inline(always)]
 pub fn raw_SHA256Update(index: u32, buffer: &[u8], reset: bool) -> SyscallResult<()> {
@@ -2651,10 +2651,10 @@ pub fn raw_SHA256Update(index: u32, buffer: &[u8], reset: bool) -> SyscallResult
 ///## Errors
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-/**This error will be returned if any of the following
-conditions are met:
-- The queried hash buffer does not exist and reset is false.
-- There are too many active hash buffers.*/
+/**  This error will be returned if any of the following
+  conditions are met:
+  - The queried hash buffer does not exist and reset is false.
+  - There are too many active hash buffers.*/
 ///
 pub fn SHA256Update(index: u32, buffer: &[u8], reset: bool) -> SyscallResult<()> {
     uninit_SHA256Update(index, buffer, reset)?;
@@ -2676,7 +2676,7 @@ pub fn SHA256Update(index: u32, buffer: &[u8], reset: bool) -> SyscallResult<()>
 ///## Errors
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-///Returns an error if the queried hash buffer does not exist. For example, if finalize is called twice on the same buffer without an intervening reset, then the second call will return this error.
+///  Returns an error if the queried hash buffer does not exist. For example, if finalize is called twice on the same buffer without an intervening reset, then the second call will return this error.
 ///
 #[inline(always)]
 pub fn uninit_SHA256Finalize(
@@ -2726,7 +2726,7 @@ pub fn uninit_SHA256Finalize(
 ///## Errors
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-///Returns an error if the queried hash buffer does not exist. For example, if finalize is called twice on the same buffer without an intervening reset, then the second call will return this error.
+///  Returns an error if the queried hash buffer does not exist. For example, if finalize is called twice on the same buffer without an intervening reset, then the second call will return this error.
 ///
 #[inline(always)]
 pub fn raw_SHA256Finalize(index: u32, output: &mut SHA256Hash) -> SyscallResult<()> {
@@ -2757,7 +2757,7 @@ pub fn raw_SHA256Finalize(index: u32, output: &mut SHA256Hash) -> SyscallResult<
 ///## Errors
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-///Returns an error if the queried hash buffer does not exist. For example, if finalize is called twice on the same buffer without an intervening reset, then the second call will return this error.
+///  Returns an error if the queried hash buffer does not exist. For example, if finalize is called twice on the same buffer without an intervening reset, then the second call will return this error.
 ///
 pub fn SHA256Finalize(index: u32) -> SyscallResult<SHA256Hash> {
     let mut output = ::core::mem::MaybeUninit::<SHA256Hash>::uninit();
@@ -2924,13 +2924,13 @@ pub fn GetBlockHeight() -> SyscallResult<BlockHeight> {
 ///## Errors
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-///The storage key exists but contains a different type.
+///  The storage key exists but contains a different type.
 ///
 ///- **kSyscallErrorCodeNoRetrocausalQueueEntry**:
-///The retrocausal queue is empty and has no entries to peek.
+///  The retrocausal queue is empty and has no entries to peek.
 ///
 ///- **kSyscallErrorCodeRetrocausalQueueReadLimitReached**:
-///The transaction has read the maximum number of concurrent retrocausal-queue entries allowed per transaction. Returning this does not fail the transaction; a contract may use it as a stop condition.
+///  The transaction has read the maximum number of concurrent retrocausal-queue entries allowed per transaction. Returning this does not fail the transaction; a contract may use it as a stop condition.
 ///
 #[inline(always)]
 pub fn uninit_RetrocausalQueuePeekLen(
@@ -2973,13 +2973,13 @@ pub fn uninit_RetrocausalQueuePeekLen(
 ///## Errors
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-///The storage key exists but contains a different type.
+///  The storage key exists but contains a different type.
 ///
 ///- **kSyscallErrorCodeNoRetrocausalQueueEntry**:
-///The retrocausal queue is empty and has no entries to peek.
+///  The retrocausal queue is empty and has no entries to peek.
 ///
 ///- **kSyscallErrorCodeRetrocausalQueueReadLimitReached**:
-///The transaction has read the maximum number of concurrent retrocausal-queue entries allowed per transaction. Returning this does not fail the transaction; a contract may use it as a stop condition.
+///  The transaction has read the maximum number of concurrent retrocausal-queue entries allowed per transaction. Returning this does not fail the transaction; a contract may use it as a stop condition.
 ///
 #[inline(always)]
 pub fn raw_RetrocausalQueuePeekLen(
@@ -3013,13 +3013,13 @@ pub fn raw_RetrocausalQueuePeekLen(
 ///## Errors
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-///The storage key exists but contains a different type.
+///  The storage key exists but contains a different type.
 ///
 ///- **kSyscallErrorCodeNoRetrocausalQueueEntry**:
-///The retrocausal queue is empty and has no entries to peek.
+///  The retrocausal queue is empty and has no entries to peek.
 ///
 ///- **kSyscallErrorCodeRetrocausalQueueReadLimitReached**:
-///The transaction has read the maximum number of concurrent retrocausal-queue entries allowed per transaction. Returning this does not fail the transaction; a contract may use it as a stop condition.
+///  The transaction has read the maximum number of concurrent retrocausal-queue entries allowed per transaction. Returning this does not fail the transaction; a contract may use it as a stop condition.
 ///
 pub fn RetrocausalQueuePeekLen(
     key: &StorageKeyContractData,
@@ -3045,7 +3045,7 @@ pub fn RetrocausalQueuePeekLen(
 ///## Errors
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-///The serialized authentication token fails to parse as a valid AuthToken, expiry height is in the past, or the number of auth tokens minted would exceed the maximum for the transaction.
+///  The serialized authentication token fails to parse as a valid AuthToken, expiry height is in the past, or the number of auth tokens minted would exceed the maximum for the transaction.
 ///
 #[inline(always)]
 pub fn uninit_MintAuthToken(
@@ -3090,7 +3090,7 @@ pub fn uninit_MintAuthToken(
 ///## Errors
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-///The serialized authentication token fails to parse as a valid AuthToken, expiry height is in the past, or the number of auth tokens minted would exceed the maximum for the transaction.
+///  The serialized authentication token fails to parse as a valid AuthToken, expiry height is in the past, or the number of auth tokens minted would exceed the maximum for the transaction.
 ///
 #[inline(always)]
 pub fn raw_MintAuthToken(
@@ -3127,7 +3127,7 @@ pub fn raw_MintAuthToken(
 ///## Errors
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-///The serialized authentication token fails to parse as a valid AuthToken, expiry height is in the past, or the number of auth tokens minted would exceed the maximum for the transaction.
+///  The serialized authentication token fails to parse as a valid AuthToken, expiry height is in the past, or the number of auth tokens minted would exceed the maximum for the transaction.
 ///
 pub fn MintAuthToken(
     expiry_height: &BlockHeight,
@@ -3158,7 +3158,7 @@ pub fn MintAuthToken(
 ///## Errors
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-///The authentication token is not owned by the current contract address, or the auth token has expired.
+///  The authentication token is not owned by the current contract address, or the auth token has expired.
 ///
 #[inline(always)]
 pub fn uninit_ConsumeAuthToken(
@@ -3217,7 +3217,7 @@ pub fn uninit_ConsumeAuthToken(
 ///## Errors
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-///The authentication token is not owned by the current contract address, or the auth token has expired.
+///  The authentication token is not owned by the current contract address, or the auth token has expired.
 ///
 #[inline(always)]
 pub fn raw_ConsumeAuthToken(
@@ -3278,11 +3278,11 @@ pub fn raw_ConsumeAuthToken(
 ///## Errors
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-/**This error will be returned if any of the following
-conditions are met:
-- The hash computation at src_index does not exist.
-- dst_index does not already hold a hash computation and
-  there are too many active hash buffers.*/
+/**  This error will be returned if any of the following
+  conditions are met:
+  - The hash computation at src_index does not exist.
+  - dst_index does not already hold a hash computation and
+    there are too many active hash buffers.*/
 ///
 #[inline(always)]
 pub fn uninit_SHA256Copy(src_index: u32, dst_index: u32) -> SyscallResult<()> {
@@ -3335,11 +3335,11 @@ pub fn uninit_SHA256Copy(src_index: u32, dst_index: u32) -> SyscallResult<()> {
 ///## Errors
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-/**This error will be returned if any of the following
-conditions are met:
-- The hash computation at src_index does not exist.
-- dst_index does not already hold a hash computation and
-  there are too many active hash buffers.*/
+/**  This error will be returned if any of the following
+  conditions are met:
+  - The hash computation at src_index does not exist.
+  - dst_index does not already hold a hash computation and
+    there are too many active hash buffers.*/
 ///
 #[inline(always)]
 pub fn raw_SHA256Copy(src_index: u32, dst_index: u32) -> SyscallResult<()> {
@@ -3359,11 +3359,11 @@ pub fn raw_SHA256Copy(src_index: u32, dst_index: u32) -> SyscallResult<()> {
 ///## Errors
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-/**This error will be returned if any of the following
-conditions are met:
-- The hash computation at src_index does not exist.
-- dst_index does not already hold a hash computation and
-  there are too many active hash buffers.*/
+/**  This error will be returned if any of the following
+  conditions are met:
+  - The hash computation at src_index does not exist.
+  - dst_index does not already hold a hash computation and
+    there are too many active hash buffers.*/
 ///
 pub fn SHA256Copy(src_index: u32, dst_index: u32) -> SyscallResult<()> {
     uninit_SHA256Copy(src_index, dst_index)?;
@@ -3540,7 +3540,7 @@ pub fn GetBlockTimepoint() -> SyscallResult<TimePoint> {
 ///## Errors
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-///The flags are invalid, or no write to the key is pending in the current call frame's view of the transaction.
+///  The flags are invalid, or no write to the key is pending in the current call frame's view of the transaction.
 ///
 #[inline(always)]
 pub fn uninit_SetStorageFlags(
@@ -3590,7 +3590,7 @@ pub fn uninit_SetStorageFlags(
 ///## Errors
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-///The flags are invalid, or no write to the key is pending in the current call frame's view of the transaction.
+///  The flags are invalid, or no write to the key is pending in the current call frame's view of the transaction.
 ///
 #[inline(always)]
 pub fn raw_SetStorageFlags(
@@ -3614,7 +3614,7 @@ pub fn raw_SetStorageFlags(
 ///## Errors
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-///The flags are invalid, or no write to the key is pending in the current call frame's view of the transaction.
+///  The flags are invalid, or no write to the key is pending in the current call frame's view of the transaction.
 ///
 pub fn SetStorageFlags(
     key: &StorageKeyContractData,
@@ -3791,7 +3791,7 @@ pub fn ClearStorageFlags(key: &StorageKeyContractData) -> SyscallResult<()> {
 ///## Errors
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-///Invalid length, too many terms, noncanonical scalar or invalid point.
+///  Invalid length, too many terms, noncanonical scalar or invalid point.
 ///
 #[inline(always)]
 pub fn uninit_Ristretto255Msm(
@@ -3836,7 +3836,7 @@ pub fn uninit_Ristretto255Msm(
 ///## Errors
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-///Invalid length, too many terms, noncanonical scalar or invalid point.
+///  Invalid length, too many terms, noncanonical scalar or invalid point.
 ///
 #[inline(always)]
 pub fn raw_Ristretto255Msm(
@@ -3872,7 +3872,7 @@ pub fn raw_Ristretto255Msm(
 ///## Errors
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-///Invalid length, too many terms, noncanonical scalar or invalid point.
+///  Invalid length, too many terms, noncanonical scalar or invalid point.
 ///
 pub fn Ristretto255Msm(terms: &[u8]) -> SyscallResult<Ristretto255Point> {
     let mut point = ::core::mem::MaybeUninit::<Ristretto255Point>::uninit();
@@ -3978,7 +3978,7 @@ pub fn U256Sqrt(value: &[u8; 32]) -> SyscallResult<u128> {
 ///## Errors
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-///The divisor is zero.
+///  The divisor is zero.
 ///
 #[inline(always)]
 pub fn uninit_U256MulDivRem(
@@ -4029,7 +4029,7 @@ pub fn uninit_U256MulDivRem(
 ///## Errors
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-///The divisor is zero.
+///  The divisor is zero.
 ///
 #[inline(always)]
 pub fn raw_U256MulDivRem(
@@ -4085,7 +4085,7 @@ pub fn raw_U256MulDivRem(
 ///## Errors
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-///The divisor is zero.
+///  The divisor is zero.
 ///
 pub fn U256MulDivRem(
     a: &[u8; 32],
@@ -4129,7 +4129,7 @@ pub fn U256MulDivRem(
 ///## Errors
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-///The divisor is zero.
+///  The divisor is zero.
 ///
 #[inline(always)]
 pub fn uninit_U128MulDivRem(
@@ -4180,7 +4180,7 @@ pub fn uninit_U128MulDivRem(
 ///## Errors
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-///The divisor is zero.
+///  The divisor is zero.
 ///
 #[inline(always)]
 pub fn raw_U128MulDivRem(
@@ -4236,7 +4236,7 @@ pub fn raw_U128MulDivRem(
 ///## Errors
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-///The divisor is zero.
+///  The divisor is zero.
 ///
 pub fn U128MulDivRem(
     a: &u128,
@@ -4278,7 +4278,7 @@ pub fn U128MulDivRem(
 ///## Errors
 ///
 ///- **kSyscallErrorCodeStorageKeyNotExist**:
-///Nothing is deployed at the address: its Metadata storage key, which holds its DeployedContractHash, does not exist in the current transaction's view. contract_hash is left untouched.
+///  Nothing is deployed at the address: its Metadata storage key, which holds its DeployedContractHash, does not exist in the current transaction's view. contract_hash is left untouched.
 ///
 #[inline(always)]
 pub fn uninit_GetContractHash(
@@ -4326,7 +4326,7 @@ pub fn uninit_GetContractHash(
 ///## Errors
 ///
 ///- **kSyscallErrorCodeStorageKeyNotExist**:
-///Nothing is deployed at the address: its Metadata storage key, which holds its DeployedContractHash, does not exist in the current transaction's view. contract_hash is left untouched.
+///  Nothing is deployed at the address: its Metadata storage key, which holds its DeployedContractHash, does not exist in the current transaction's view. contract_hash is left untouched.
 ///
 #[inline(always)]
 pub fn raw_GetContractHash(
@@ -4362,7 +4362,7 @@ pub fn raw_GetContractHash(
 ///## Errors
 ///
 ///- **kSyscallErrorCodeStorageKeyNotExist**:
-///Nothing is deployed at the address: its Metadata storage key, which holds its DeployedContractHash, does not exist in the current transaction's view. contract_hash is left untouched.
+///  Nothing is deployed at the address: its Metadata storage key, which holds its DeployedContractHash, does not exist in the current transaction's view. contract_hash is left untouched.
 ///
 pub fn GetContractHash(address: Option<&ContractAddress>) -> SyscallResult<SHA256Hash> {
     let mut contract_hash = ::core::mem::MaybeUninit::<SHA256Hash>::uninit();

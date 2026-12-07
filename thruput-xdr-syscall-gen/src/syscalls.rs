@@ -979,7 +979,24 @@ fn add_error_section(doc_lines: &mut Vec<String>, errors: &[ErrorDoc]) {
         doc_lines.push(String::new());
         for error in errors {
             doc_lines.push(format!("- **{}**:", error.code));
-            doc_lines.extend(error.description.iter().cloned());
+            // Indent every line of the description, including lines inside a
+            // multi-line entry, so all of it belongs to the error's list item:
+            // a paragraph continues the item rather than lazily (clippy's
+            // doc_lazy_continuation), and a list nests under the error code
+            // rather than continuing the list of errors.
+            doc_lines.extend(error.description.iter().map(|entry| {
+                entry
+                    .split('\n')
+                    .map(|line| {
+                        if line.is_empty() {
+                            String::new()
+                        } else {
+                            format!("  {line}")
+                        }
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            }));
             doc_lines.push(String::new());
         }
     }
