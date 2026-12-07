@@ -148,6 +148,12 @@ macro_rules! base58_debug {
 
 base58_debug!(ContractAddress, SHA256Hash);
 
+impl core::fmt::Debug for ShapeDigest {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        core::fmt::Debug::fmt(&crate::hex::hex_encode(self), f)
+    }
+}
+
 // The secret key types also carry `#[rust(no_debug)]`: SecretKey and
 // ValidatorPrivateInfo derive Debug, and a derived impl here would print the
 // private key into any log that formats them.
