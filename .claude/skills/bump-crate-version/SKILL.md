@@ -45,7 +45,7 @@ thruput-xdr = { path = "thruput-xdr", version = "=X.Y.Z", ... }
 # ... all path-based deps
 ```
 
-**Internal deps** (bump these): `thruput-syscall`, `thruput-xdr`, `thruput-xdr-macros`, `thruput-trace`, `thruput-scp`, `thruput-coordinator`, `thruput-rpc`, `thruput-node-types`, `thruput-node-rpc`, `thruput-indexer`, `thruput-db-gateway`, `thruput-view`, `thruput-operator`
+**Internal deps** (bump these): `thruput-syscall`, `thruput-xdr`, `thruput-trace`, `thruput-scp`, `thruput-coordinator`, `thruput-rpc`, `thruput-node-types`, `thruput-node-rpc`, `thruput-indexer`, `thruput-db-gateway`, `thruput-view`, `thruput-operator`
 
 **External deps** (DO NOT bump): `xdrs`, `xdr-common`, `thruput-rpc-api`, `thruput-rpc-driver`, `schemars`
 
