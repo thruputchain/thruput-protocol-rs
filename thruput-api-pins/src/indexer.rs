@@ -12,6 +12,7 @@ use thruput_indexer::{
 };
 use thruput_rpc_api::{ProgramError, RpcError};
 use thruput_xdr::network::ProtocolCommit;
+use thruput_xdr::shape_intro::{ProcedureShapeList, ShapeIntroResult};
 use thruput_xdr::transaction::TransactionHash;
 use thruput_xdr::types::BlockHeight;
 use xdrs::EncodesAs;
@@ -25,6 +26,12 @@ pub mod indexer_block_explorer {
         arg0: &(impl EncodesAs<ProtocolCommit> + ?Sized),
     ) -> Result<IndexerBlockExplorerIntroOutcome, RpcError> {
         c.indexer_block_explorer_intro(arg0).await
+    }
+    pub async fn client_indexer_block_explorer_intro_shapes(
+        c: &S,
+        arg0: &(impl EncodesAs<ProcedureShapeList> + ?Sized),
+    ) -> Result<ShapeIntroResult, RpcError> {
+        c.indexer_block_explorer_intro_shapes(arg0).await
     }
     pub async fn client_get_transaction_info(
         c: &S,
@@ -71,6 +78,14 @@ pub mod indexer_block_explorer {
     ) -> Result<impl EncodesAs<IndexerBlockExplorerIntroOutcome>, ProgramError>
     {
         t.indexer_block_explorer_intro(arg0).await
+    }
+    pub async fn trait_indexer_block_explorer_intro_shapes<
+        T: IndexerBlockExplorer_IndexerBlockExplorer1,
+    >(
+        t: &T,
+        arg0: ProcedureShapeList,
+    ) -> Result<impl EncodesAs<ShapeIntroResult>, ProgramError> {
+        t.indexer_block_explorer_intro_shapes(arg0).await
     }
     pub async fn trait_get_transaction_info<
         T: IndexerBlockExplorer_IndexerBlockExplorer1,

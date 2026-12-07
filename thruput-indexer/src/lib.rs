@@ -6,6 +6,7 @@ pub use thruput_node_types::proposal::ProposalTxs;
 use thruput_trace::*;
 use thruput_xdr::event::*;
 use thruput_xdr::network::*;
+use thruput_xdr::shape_intro::*;
 use thruput_xdr::transaction::*;
 use thruput_xdr::types::*;
 

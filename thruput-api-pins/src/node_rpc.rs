@@ -42,6 +42,7 @@ use thruput_xdr::exec_result::ExecResult;
 use thruput_xdr::genesis::GenesisConfiguration;
 use thruput_xdr::header::ProposalContext;
 use thruput_xdr::network::ProtocolCommit;
+use thruput_xdr::shape_intro::{ProcedureShapeList, ShapeIntroResult};
 use thruput_xdr::transaction::{
     OptSignedTransactionBatch, ProposedTransaction, ProposedTransactionBatch,
     SignedTransaction, SignedTransactionBatch, TransactionHash,
@@ -738,6 +739,12 @@ pub mod sched_gateway {
     ) -> Result<SchedGatewayIntroOutcome, RpcError> {
         c.schedgateway_intro(arg0).await
     }
+    pub async fn client_schedgateway_intro_shapes(
+        c: &S,
+        arg0: &(impl EncodesAs<ProcedureShapeList> + ?Sized),
+    ) -> Result<ShapeIntroResult, RpcError> {
+        c.schedgateway_intro_shapes(arg0).await
+    }
     pub async fn client_schedgateway_submit_tx_batch(
         c: &S,
         arg0: &(impl EncodesAs<ParallelSignedTransactionBatch> + ?Sized),
@@ -772,6 +779,14 @@ pub mod sched_gateway {
         arg0: ProtocolCommit,
     ) -> Result<impl EncodesAs<SchedGatewayIntroOutcome>, ProgramError> {
         t.schedgateway_intro(arg0).await
+    }
+    pub async fn trait_schedgateway_intro_shapes<
+        T: SchedGateway_SchedGateway1,
+    >(
+        t: &T,
+        arg0: ProcedureShapeList,
+    ) -> Result<impl EncodesAs<ShapeIntroResult>, ProgramError> {
+        t.schedgateway_intro_shapes(arg0).await
     }
     pub async fn trait_schedgateway_submit_tx_batch<
         T: SchedGateway_SchedGateway1,

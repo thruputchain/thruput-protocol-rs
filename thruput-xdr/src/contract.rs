@@ -122,6 +122,12 @@ pub struct Rv32ArtifactExtension {
 /// only this framing; adding a kind needs no runtime change.
 pub type Rv32ArtifactExtensions = VecM<Rv32ArtifactExtension>;
 
+/// The `schema_version` of an `Rv32ContractSpecExtension` whose `spec` is an
+/// XDR `ContractSpec` (contract_spec.x), the only schema today. Readers reject
+/// any other version. Change it with the schema, even when the layout of
+/// `ContractSpec` does not move.
+pub const kRv32ContractSpecSchemaVersion: u32 = 2;
+
 /// The body of a `kRv32ExtensionContractSpec` extension.
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "xdrs", derive(ReadXDR, WriteXDR, ConstXDRSize))]
@@ -129,7 +135,7 @@ pub type Rv32ArtifactExtensions = VecM<Rv32ArtifactExtension>;
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[repr(C)]
 pub struct Rv32ContractSpecExtension {
-    /// Schema of `spec`. 2: `spec` is an XDR `ContractSpec` (contract_spec.x).
+    /// Schema of `spec`: `kRv32ContractSpecSchemaVersion`.
     pub schema_version: u32,
     pub spec: BytesM,
 }
