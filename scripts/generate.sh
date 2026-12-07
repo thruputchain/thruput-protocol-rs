@@ -264,6 +264,11 @@ echo "-- Generating syscall documentation --" >&2
 python3 protocol/generate_syscalls_doc.py --json-output thruput-xdr/syscalls_docs.json
 echo "-- Copying syscall.yaml to thruput-xdr/src/syscalls.yaml --" >&2
 cp protocol/syscalls.yaml thruput-xdr/src/syscalls.yaml
+echo "-- Generating syscall bindings --" >&2
+cargo run --locked --quiet -p thruput-xdr-syscall-gen -- \
+  thruput-xdr/src/syscalls.yaml thruput-xdr/syscalls_docs.json \
+  thruput-xdr/src/syscalls/generated.rs \
+  thruput-xdr/src/syscall_numbers.rs
 
 if $check; then
   set +x

@@ -1,6 +1,6 @@
 [workspace]
 members = [
-    "thruput-xdr-macros",
+    "thruput-xdr-syscall-gen",
     "thruput-syscall",
     "thruput-xdr",
     "thruput-rpc",
@@ -39,7 +39,6 @@ categories = ["cryptography::cryptocurrencies", "encoding"]
 [workspace.dependencies]
 thruput-syscall = { path = "thruput-syscall", version = "=0.73.0" }
 thruput-xdr = { path = "thruput-xdr", version = "=0.73.0" }
-thruput-xdr-macros = { path = "thruput-xdr-macros", version = "=0.73.0" }
 thruput-trace = { path = "thruput-trace", version = "=0.73.0" }
 thruput-scp = { path = "thruput-scp", version = "=0.73.0" }
 thruput-coordinator = { path = "thruput-coordinator", version = "=0.73.0" }

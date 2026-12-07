@@ -15,7 +15,6 @@ categories = ["cryptography::cryptocurrencies", "encoding", "no-std"]
 include = [
     "LICENSE",
     "**/*.rs",
-    "build.rs",
     "Cargo.toml",
     "docs/**/*.md",
     "src/syscalls.yaml",
@@ -66,9 +65,6 @@ features = ["derive"]
 [dependencies.thruput-syscall]
 workspace = true
 optional = true
-
-[dependencies.thruput-xdr-macros]
-workspace = true
 
 [dependencies.thiserror]
 optional = true
