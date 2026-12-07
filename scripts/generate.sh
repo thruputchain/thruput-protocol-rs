@@ -25,6 +25,7 @@ protos=(
   header.x
   validator.x
   network.x
+  shape_intro.x
 )
 
 traces=(
@@ -263,6 +264,9 @@ echo "-- Generating syscall documentation --" >&2
 python3 protocol/generate_syscalls_doc.py --json-output thruput-xdr/syscalls_docs.json
 echo "-- Copying syscall.yaml to thruput-xdr/src/syscalls.yaml --" >&2
 cp protocol/syscalls.yaml thruput-xdr/src/syscalls.yaml
+
+echo "-- Generating program digests --" >&2
+python3 scripts/gen_program_digests.py protocol/program-digests.json thruput-xdr/src/program_digests.rs
 
 if $check; then
   set +x

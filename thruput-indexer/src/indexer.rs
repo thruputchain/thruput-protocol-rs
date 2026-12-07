@@ -758,6 +758,17 @@ pub trait IndexerBlockExplorer_IndexerBlockExplorer1: Send + Sync {
             ::thruput_rpc_api::ProgramError,
         >,
     > + Send;
+    // Introduce the shape digests of the procedures the caller will use.
+    // Accepted, or the list of procedures whose digests differ.
+    fn indexer_block_explorer_intro_shapes(
+        &self,
+        arg0: ProcedureShapeList,
+    ) -> impl ::core::future::Future<
+        Output = Result<
+            impl xdrs::EncodesAs<ShapeIntroResult>,
+            ::thruput_rpc_api::ProgramError,
+        >,
+    > + Send;
 }
 
 #[allow(non_camel_case_types)]
@@ -864,6 +875,18 @@ for IndexerBlockExplorer_IndexerBlockExplorer1_Dispatcher<__Handler> {
                 let res = self
                     .inner
                     .get_transactions_by_block(args.0)
+                    .await
+                    .map_err(|_| ::thruput_rpc_api::RpcError::SystemError)?;
+                xdrs::txs::encode(&res)
+                    .map_err(|_| ::thruput_rpc_api::RpcError::SystemError)
+            }
+            // indexer_block_explorer_intro_shapes
+            7 => {
+                let args: (ProcedureShapeList,) = xdrs::txs::decode(data)
+                    .map_err(|_| ::thruput_rpc_api::RpcError::GarbageArguments)?;
+                let res = self
+                    .inner
+                    .indexer_block_explorer_intro_shapes(args.0)
                     .await
                     .map_err(|_| ::thruput_rpc_api::RpcError::SystemError)?;
                 xdrs::txs::encode(&res)
@@ -1107,6 +1130,38 @@ impl IndexerBlockExplorer_IndexerBlockExplorer1_Client {
             Ok(())
         };
         unsafe { self.handle.send_call_decoded(Self::prog_vers(), 6, call, &mut decode) }
+            .await?;
+        out.ok_or(::thruput_rpc_api::RpcError::SystemError)
+    }
+    // SAFETY: the call future is awaited within this method, so it lives in
+    // this method's future along with `out` and `decode`. Once that is
+    // polled it is pinned, so neither can be freed without the call future
+    // being dropped first. Decoding never blocks.
+    pub async fn indexer_block_explorer_intro_shapes(
+        &self,
+        arg0: &(impl xdrs::EncodesAs<ProcedureShapeList> + ?Sized),
+    ) -> Result<ShapeIntroResult, ::thruput_rpc_api::RpcError> {
+        let mut call = self.handle.call_buf();
+        call.append_with(|buf| {
+                let mut w = xdrs::txs::buf_writer::BufWriter::from(
+                    ::core::mem::take(buf),
+                );
+                let r = xdrs::write_xdr(&(arg0), &mut w);
+                *buf = w.into();
+                r
+            })
+            .map_err(|_| ::thruput_rpc_api::RpcError::GarbageArguments)?;
+        let mut out = ::core::option::Option::None;
+        let mut decode = |
+            reply: &[u8],
+        | -> ::core::result::Result<(), ::thruput_rpc_api::RpcError> {
+            out = ::core::option::Option::Some(
+                xdrs::txs::decode(reply)
+                    .map_err(|_| ::thruput_rpc_api::RpcError::SystemError)?,
+            );
+            Ok(())
+        };
+        unsafe { self.handle.send_call_decoded(Self::prog_vers(), 7, call, &mut decode) }
             .await?;
         out.ok_or(::thruput_rpc_api::RpcError::SystemError)
     }

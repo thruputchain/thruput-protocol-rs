@@ -6,6 +6,7 @@ use thruput_db_gateway::{
 };
 use thruput_rpc_api::{ProgramError, RpcError};
 use thruput_xdr::network::ProtocolCommit;
+use thruput_xdr::shape_intro::{ProcedureShapeList, ShapeIntroResult};
 use xdrs::EncodesAs;
 
 pub mod db_gateway {
@@ -17,6 +18,12 @@ pub mod db_gateway {
         arg0: &(impl EncodesAs<ProtocolCommit> + ?Sized),
     ) -> Result<DbGatewayIntroOutcome, RpcError> {
         c.dbgateway_intro(arg0).await
+    }
+    pub async fn client_dbgateway_intro_shapes(
+        c: &S,
+        arg0: &(impl EncodesAs<ProcedureShapeList> + ?Sized),
+    ) -> Result<ShapeIntroResult, RpcError> {
+        c.dbgateway_intro_shapes(arg0).await
     }
     pub async fn client_dbgateway_get_items(
         c: &S,
@@ -35,6 +42,12 @@ pub mod db_gateway {
         arg0: ProtocolCommit,
     ) -> Result<impl EncodesAs<DbGatewayIntroOutcome>, ProgramError> {
         t.dbgateway_intro(arg0).await
+    }
+    pub async fn trait_dbgateway_intro_shapes<T: DbGateway_DbGateway1>(
+        t: &T,
+        arg0: ProcedureShapeList,
+    ) -> Result<impl EncodesAs<ShapeIntroResult>, ProgramError> {
+        t.dbgateway_intro_shapes(arg0).await
     }
     pub async fn trait_dbgateway_get_items<T: DbGateway_DbGateway1>(
         t: &T,
