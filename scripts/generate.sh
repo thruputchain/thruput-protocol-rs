@@ -22,6 +22,7 @@ protos=(
   auth_token.x
   view.x
   preimage.x
+  outbound_queue.x
   header.x
   validator.x
   network.x
