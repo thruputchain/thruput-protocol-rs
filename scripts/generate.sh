@@ -90,8 +90,9 @@ while [[ $# -gt 0 ]]; do
   shift
 done
 
-# Without XDRC, use the pinned xdrc, as CI does. XDRC may name another
-# compiler that takes the same options, such as a local xdrc build.
+# Without XDRC, use the thruput-xdr-codegen pinned in xdrc.sh, as CI does.
+# XDRC may name another build that takes the same options, such as a local
+# one.
 if [[ -z $XDRC ]]; then
   source "$(dirname "$0")/xdrc.sh"
   XDRC=$(xdrc_install)
