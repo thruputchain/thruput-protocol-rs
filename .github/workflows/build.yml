@@ -84,3 +84,50 @@ jobs:
         run: rustup toolchain install stable --profile minimal --no-self-update
       - name: Test workspace
         run: cargo +stable test --workspace --locked
+
+  # When a protocol auto-update (auto-update.yml) fails this workflow, start
+  # the triage routine on claude.ai, which opens a Claude Code session to
+  # investigate. Only on push: the bump's pull request runs this workflow
+  # too, and each fire starts a separate session.
+  #
+  # AUTO_UPDATE_TRIAGE_ROUTINE_ID is the routine's trig_... ID, from the fire
+  # URL its API trigger shows; AUTO_UPDATE_TRIAGE_KEY is that trigger's token.
+  # The routine receives the text below in a <routine-fire-payload> block, so
+  # its prompt must say to act on that block.
+  # https://platform.claude.com/docs/en/api/claude-code/routines-fire
+  auto-update-triage:
+    name: Auto-update triage
+    needs: [dependency-policy, workflow-lint, build, generated]
+    if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/auto-update/protocol'
+    permissions: {}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fire the triage routine
+        env:
+          ROUTINE_ID: ${{ vars.AUTO_UPDATE_TRIAGE_ROUTINE_ID }}
+          ROUTINE_TOKEN: ${{ secrets.AUTO_UPDATE_TRIAGE_KEY }}
+          NEEDS: ${{ toJSON(needs) }}
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}
+        run: |
+          : "${ROUTINE_ID:?set the AUTO_UPDATE_TRIAGE_ROUTINE_ID repository variable to the trig_ ID of the routine}"
+          : "${ROUTINE_TOKEN:?set the AUTO_UPDATE_TRIAGE_KEY secret to the token of the routine API trigger}"
+          failed_jobs=$(jq -r '[to_entries[] | select(.value.result == "failure") | .key] | join(", ")' <<<"$NEEDS")
+          text="The Build workflow failed on the protocol auto-update branch.
+          Repository: ${GITHUB_REPOSITORY}
+          Branch: ${GITHUB_REF_NAME}
+          Commit: ${GITHUB_SHA} (${COMMIT_MESSAGE%%$'\n'*})
+          Failed jobs: ${failed_jobs}
+          Run: ${RUN_URL}"
+          # curl retries timeouts, 429 and 5xx. A fire has no idempotency key,
+          # so a retry after a timeout can start a second session.
+          jq -n --arg text "$text" '{text: $text}' |
+            curl --fail-with-body --silent --show-error --max-time 30 --retry 2 \
+              -X POST "https://api.anthropic.com/v1/claude_code/routines/${ROUTINE_ID}/fire" \
+              -H "Authorization: Bearer ${ROUTINE_TOKEN}" \
+              -H "anthropic-version: 2026-10-21" \
+              -H "anthropic-beta: experimental-cc-routine-2026-04-01" \
+              -H "Content-Type: application/json" \
+              --data-binary @-
+          echo
