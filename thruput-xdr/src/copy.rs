@@ -8,6 +8,7 @@
 //! fixed-size byte-array newtypes, `SHA256Hash` among them, already get
 //! `Copy` from the generator.
 
+use crate::outbound_queue::OutboundHash;
 #[cfg(test)]
 use crate::types::SHA256Hash;
 use crate::types::{
@@ -27,6 +28,7 @@ impl Copy for ConfigHash {}
 impl Copy for ConsensusValueHash {}
 impl Copy for EventsHash {}
 impl Copy for NetworkHash {}
+impl Copy for OutboundHash {}
 impl Copy for ProposalHeaderHash {}
 impl Copy for StorageShortHash {}
 impl Copy for TxsHash {}
@@ -52,6 +54,7 @@ mod tests {
         assert_copy::<ConsensusValueHash>();
         assert_copy::<EventsHash>();
         assert_copy::<NetworkHash>();
+        assert_copy::<OutboundHash>();
         assert_copy::<ProposalHeaderHash>();
         assert_copy::<StorageShortHash>();
         assert_copy::<TxsHash>();

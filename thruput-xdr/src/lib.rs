@@ -128,6 +128,11 @@ pub mod syscalls;
 pub mod storage_item;
 use storage_item::*;
 
+/// Outbound messages for consumers that verify this chain as a light client.
+#[rustfmt::skip]
+pub mod outbound_queue;
+use outbound_queue::*;
+
 /// Proposal header commitments to executed block state.
 #[rustfmt::skip]
 pub mod header;
