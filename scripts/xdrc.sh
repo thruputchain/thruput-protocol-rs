@@ -1,23 +1,25 @@
 # shellcheck shell=bash
 
-# The xdrc that generates this repository's sources, pinned to a commit of
-# thruputchain/xdrs. Sourced by generate.sh and compare-xdrc-api.sh.
+# The XDR compiler that generates this repository's sources:
+# thruput-xdr-codegen from crates.io, at a pinned version. Sourced by
+# generate.sh.
 #
-# To move to a newer xdrc, change XDRC_REV, run scripts/generate.sh, and
-# commit the regenerated sources with it.
+# To move to a newer release, change XDRC_VERSION, run scripts/generate.sh,
+# and commit the regenerated sources with it. Keep it at the thruput-xdrs
+# version in Cargo.toml: the generated code is written against the xdrs API
+# of the same release.
 
-XDRC_REPO=https://github.com/thruputchain/xdrs
-XDRC_REV=d7777c37264da66eb41f8139bd539c4aa049fcc5
+XDRC_VERSION=0.19.0
 
-# Prints the path to the pinned xdrc, building it on first use into a cache
-# keyed by the commit.
+# Prints the path to the pinned compiler, installing it on first use into a
+# cache keyed by the version.
 xdrc_install() {
   local cache="${XDRC_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/thruput-protocol-rs/xdrc}"
-  local root="${cache}/${XDRC_REV}"
-  if [[ ! -x "${root}/bin/xdrc" ]]; then
-    echo "-- Building xdrc ${XDRC_REV} from ${XDRC_REPO} --" >&2
-    cargo install --quiet --locked --git "${XDRC_REPO}" --rev "${XDRC_REV}" \
-      --root "${root}" --bin xdrc thruput-xdr-codegen >&2 || return 1
+  local root="${cache}/${XDRC_VERSION}"
+  if [[ ! -x "${root}/bin/thruput-xdr-codegen" ]]; then
+    echo "-- Installing thruput-xdr-codegen ${XDRC_VERSION} --" >&2
+    cargo install --quiet --locked --root "${root}" \
+      "thruput-xdr-codegen@${XDRC_VERSION}" --bin thruput-xdr-codegen >&2 || return 1
   fi
-  printf '%s\n' "${root}/bin/xdrc"
+  printf '%s\n' "${root}/bin/thruput-xdr-codegen"
 }

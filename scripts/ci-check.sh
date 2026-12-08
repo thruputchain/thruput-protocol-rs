@@ -6,9 +6,9 @@
 # scripts/workflow-check.sh is a thin wrapper around it.
 #
 # It builds the committed sources only, so it needs neither the protocol
-# submodule nor xdrc. Whether those sources are up to date with the protocol
-# is checked separately, by `scripts/generate.sh --check` (the build
-# workflow's generated-sources job).
+# submodule nor the XDR compiler. Whether those sources are up to date with
+# the protocol is checked separately, by `scripts/generate.sh --check` (the
+# build workflow's generated-sources job).
 
 set -e # exit on error
 set -o xtrace
