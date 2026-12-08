@@ -141,6 +141,15 @@ use validator::*;
 pub mod network;
 use network::*;
 
+/// Shape-digest introduction shared by the gateway-facing programs.
+#[rustfmt::skip]
+pub mod shape_intro;
+use shape_intro::*;
+
+/// Shape digests of the protocol's RPC procedures.
+#[rustfmt::skip]
+pub mod program_digests;
+
 #[rustfmt::skip]
 pub mod invoke_flag;
 use invoke_flag::*;

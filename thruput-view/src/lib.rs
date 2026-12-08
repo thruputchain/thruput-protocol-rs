@@ -7,6 +7,7 @@ use thruput_xdr::contract::*;
 use thruput_xdr::event::*;
 use thruput_xdr::invoke_flag::*;
 use thruput_xdr::network::*;
+use thruput_xdr::shape_intro::*;
 use thruput_xdr::syscall_error::*;
 use thruput_xdr::transaction::*;
 use thruput_xdr::types::*;
@@ -34,6 +35,13 @@ mod tests {
 
     #[allow(refining_impl_trait)]
     impl ViewGateway_ViewGateway1 for ScriptedViewGateway {
+        async fn viewgateway_intro_shapes(
+            &self,
+            _shapes: ProcedureShapeList,
+        ) -> Result<ShapeIntroResult, ProgramError> {
+            Ok(ShapeIntroResult::SHAPE_INTRO_ACCEPTED)
+        }
+
         async fn viewgateway_view_batch(
             &self,
             request: ViewGatewayBatchQuery,

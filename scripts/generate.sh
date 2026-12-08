@@ -25,6 +25,7 @@ protos=(
   header.x
   validator.x
   network.x
+  shape_intro.x
 )
 
 traces=(
@@ -270,6 +271,9 @@ cargo run --locked --quiet -p thruput-xdr-syscall-gen -- \
   thruput-xdr/src/syscalls.yaml thruput-xdr/syscalls_docs.json \
   thruput-xdr/src/syscalls/generated.rs \
   thruput-xdr/src/syscall_numbers.rs
+
+echo "-- Generating program digests --" >&2
+python3 scripts/gen_program_digests.py protocol/program-digests.json thruput-xdr/src/program_digests.rs
 
 if $check; then
   set +x

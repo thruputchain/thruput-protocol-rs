@@ -7,6 +7,7 @@ use thruput_view::{
     ViewGatewayResult,
 };
 use thruput_xdr::network::ProtocolCommit;
+use thruput_xdr::shape_intro::{ProcedureShapeList, ShapeIntroResult};
 use thruput_xdr::view::TransactionViewQuery;
 use xdrs::EncodesAs;
 
@@ -19,6 +20,12 @@ pub mod view_gateway {
         arg0: &(impl EncodesAs<ProtocolCommit> + ?Sized),
     ) -> Result<ViewGatewayIntroOutcome, RpcError> {
         c.viewgateway_intro(arg0).await
+    }
+    pub async fn client_viewgateway_intro_shapes(
+        c: &S,
+        arg0: &(impl EncodesAs<ProcedureShapeList> + ?Sized),
+    ) -> Result<ShapeIntroResult, RpcError> {
+        c.viewgateway_intro_shapes(arg0).await
     }
     pub async fn client_viewgateway_view(
         c: &S,
@@ -38,6 +45,14 @@ pub mod view_gateway {
         arg0: ProtocolCommit,
     ) -> Result<impl EncodesAs<ViewGatewayIntroOutcome>, ProgramError> {
         t.viewgateway_intro(arg0).await
+    }
+    pub async fn trait_viewgateway_intro_shapes<
+        T: ViewGateway_ViewGateway1,
+    >(
+        t: &T,
+        arg0: ProcedureShapeList,
+    ) -> Result<impl EncodesAs<ShapeIntroResult>, ProgramError> {
+        t.viewgateway_intro_shapes(arg0).await
     }
     pub async fn trait_viewgateway_view<T: ViewGateway_ViewGateway1>(
         t: &T,
