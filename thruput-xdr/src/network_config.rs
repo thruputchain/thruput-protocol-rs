@@ -51,6 +51,7 @@ impl ConfigParamID {
     pub const kConfigParamMaxSubtransactionOutputBytes: Self = Self(16);
     pub const kConfigParamMinSyscallApiMinor: Self = Self(17);
     pub const kConfigParamMaxSyscallApiMinor: Self = Self(18);
+    pub const kConfigParamMaxOutboundQueueBlockEntries: Self = Self(19);
 }
 
 impl From<i32> for ConfigParamID {
@@ -130,6 +131,9 @@ impl core::fmt::Display for ConfigParamID {
             }
             x if x == Self::kConfigParamMaxSyscallApiMinor.0 => {
                 f.write_str("ConfigParamID::kConfigParamMaxSyscallApiMinor")
+            }
+            x if x == Self::kConfigParamMaxOutboundQueueBlockEntries.0 => {
+                f.write_str("ConfigParamID::kConfigParamMaxOutboundQueueBlockEntries")
             }
             _ => write!(f, "ConfigParamID({})", self.0),
         }
@@ -446,6 +450,13 @@ pub enum ConfigParam {
     kConfigParamMaxSyscallApiMinor {
         max_syscall_api_minor: u32,
     } = ConfigParamID::kConfigParamMaxSyscallApiMinor.0 as i32,
+    /// Outbound messages one sender may insert in one block. Enforced at
+    /// commit: a proposer leaves out a transaction that would exceed it, and a
+    /// block over it is invalid. `OutboundQueueInsert` fails once the
+    /// transaction alone is at the limit, so 0 disables it. 256 if not stated.
+    kConfigParamMaxOutboundQueueBlockEntries {
+        max_outbound_queue_block_entries: u32,
+    } = ConfigParamID::kConfigParamMaxOutboundQueueBlockEntries.0 as i32,
 }
 
 impl ConfigParam {
@@ -508,6 +519,9 @@ impl ConfigParam {
             }
             ConfigParam::kConfigParamMaxSyscallApiMinor { .. } => {
                 ConfigParamID::kConfigParamMaxSyscallApiMinor
+            }
+            ConfigParam::kConfigParamMaxOutboundQueueBlockEntries { .. } => {
+                ConfigParamID::kConfigParamMaxOutboundQueueBlockEntries
             }
         }
     }

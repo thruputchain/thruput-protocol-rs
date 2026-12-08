@@ -127,6 +127,10 @@ impl SyscallNo {
     pub const kU128MulDivRem: Self = Self(42i32 as u32);
     ///The number of the `GetContractHash` syscall. Since syscall API 1.3.
     pub const kGetContractHash: Self = Self(43i32 as u32);
+    ///<div class="warning"><strong>Experimental syscall.</strong> <code>OutboundQueueInsert</code> is outside the syscall API's compatibility contract: it may change or be removed in any release, and a chain may refuse to offer it.</div>
+    ///
+    ///The number of the `OutboundQueueInsert` syscall. Since syscall API 1.4.
+    pub const kOutboundQueueInsert: Self = Self(44i32 as u32);
     /// The minor version of the syscall API that introduced this
     /// syscall, or `None` for a number this version does not define.
     ///
@@ -179,6 +183,7 @@ impl SyscallNo {
             Self::kU256MulDivRem => Some(2u32),
             Self::kU128MulDivRem => Some(2u32),
             Self::kGetContractHash => Some(3u32),
+            Self::kOutboundQueueInsert => Some(4u32),
             _ => None,
         }
     }
@@ -187,6 +192,7 @@ impl SyscallNo {
     pub const fn is_experimental(self) -> bool {
         match self {
             Self::kRistretto255Msm => true,
+            Self::kOutboundQueueInsert => true,
             _ => false,
         }
     }
@@ -197,7 +203,7 @@ impl SyscallNo {
 pub const SYSCALL_API_MAJOR: u32 = 1u32;
 /// Minor version of the syscall API these bindings were generated
 /// from. It rises by one whenever syscalls are added.
-pub const SYSCALL_API_MINOR: u32 = 3u32;
+pub const SYSCALL_API_MINOR: u32 = 4u32;
 #[cfg(feature = "std")]
 const _: () = {
     use core::fmt::{self, Display};
@@ -248,6 +254,7 @@ const _: () = {
                 41u32 => Some("U256MulDivRem"),
                 42u32 => Some("U128MulDivRem"),
                 43u32 => Some("GetContractHash"),
+                44u32 => Some("OutboundQueueInsert"),
                 _ => None,
             };
             if let Some(name) = name {

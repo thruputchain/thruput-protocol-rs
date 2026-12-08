@@ -1241,6 +1241,32 @@ pub struct SyscallGetContractHashTrace {
     pub outputs: Option<SyscallGetContractHashOutputs>,
 }
 
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(ReadXDR, WriteXDR, ConstXDRSize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[repr(C)]
+pub struct SyscallOutboundQueueInsertInputs {
+    pub message: BytesM,
+}
+
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(ReadXDR, WriteXDR, ConstXDRSize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[repr(C)]
+pub struct SyscallOutboundQueueInsertOutputs();
+
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(ReadXDR, WriteXDR, ConstXDRSize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[repr(C)]
+pub struct SyscallOutboundQueueInsertTrace {
+    pub inputs: SyscallOutboundQueueInsertInputs,
+    pub outputs: Option<SyscallOutboundQueueInsertOutputs>,
+}
+
 // === Main Trace Body ===
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
@@ -1370,6 +1396,9 @@ pub enum SyscallTraceBody {
     kGetContractHash {
         get_contract_hash: SyscallGetContractHashTrace,
     } = SyscallNo::kGetContractHash.0 as i32,
+    kOutboundQueueInsert {
+        outbound_queue_insert: SyscallOutboundQueueInsertTrace,
+    } = SyscallNo::kOutboundQueueInsert.0 as i32,
     #[xdr(default_variant)]
     Default {
         syscall_number: SyscallNo,
@@ -1419,6 +1448,7 @@ pub enum SyscallTraceBody {
             SyscallNo::kU256MulDivRem.0 as i32,
             SyscallNo::kU128MulDivRem.0 as i32,
             SyscallNo::kGetContractHash.0 as i32,
+            SyscallNo::kOutboundQueueInsert.0 as i32,
         ];
         let mut tag = i32::MIN;
         let mut i = 0;
@@ -1498,6 +1528,9 @@ impl SyscallTraceBody {
             SyscallTraceBody::kU256MulDivRem { .. } => SyscallNo::kU256MulDivRem,
             SyscallTraceBody::kU128MulDivRem { .. } => SyscallNo::kU128MulDivRem,
             SyscallTraceBody::kGetContractHash { .. } => SyscallNo::kGetContractHash,
+            SyscallTraceBody::kOutboundQueueInsert { .. } => {
+                SyscallNo::kOutboundQueueInsert
+            }
             SyscallTraceBody::Default { syscall_number, .. } => *syscall_number,
         }
     }

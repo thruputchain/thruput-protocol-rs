@@ -73,4 +73,6 @@ pub struct ProposalHeader {
     pub storage_hash: StorageShortHash,
     /// The Merkle root hash of the events.
     pub events_hash: EventsHash,
+    /// The Merkle root hash of the block's outbound messages.
+    pub outbound_hash: OutboundHash,
 }
