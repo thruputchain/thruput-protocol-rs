@@ -1,6 +1,5 @@
 [workspace]
 members = [
-    "thruput-xdr-gen",
     "thruput-xdr-syscall-gen",
     "thruput-syscall",
     "thruput-xdr",
@@ -57,9 +56,6 @@ xdrs = { package = "thruput-xdrs", version = "0.19.0", default-features = false,
     "derive",
 ] }
 xdr-common = { package = "thruput-xdr-common", version = "0.19.0" }
-# The XDR compiler, which thruput-xdr-gen runs. The generated code is written
-# against the xdrs API of the same release, so keep it at xdrs's version.
-xdr-codegen = { package = "thruput-xdr-codegen", version = "0.19.0" }
 thruput-rpc-api = { version = "0.4.0" }
 thruput-rpc-driver = { version = "0.19.0" }
 schemars = { version = "1" }
