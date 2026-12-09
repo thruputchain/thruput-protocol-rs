@@ -702,9 +702,9 @@ dependencies = [
 
 [[package]]
 name = "thruput-xdr-common"
-version = "0.19.0"
+version = "0.19.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "af345543a5786263383f16be0ea380647beeeb3c51e79e4f09037cfd27b4d8ff"
+checksum = "ab457e5c8216a79e6782cfd09de76a44a8f2ea05608a11a156317ddd2ddcb365"
 dependencies = [
  "escape-bytes",
  "schemars",
@@ -713,9 +713,9 @@ dependencies = [
 
 [[package]]
 name = "thruput-xdr-derive"
-version = "0.19.0"
+version = "0.19.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5aced7acde310146dd68c788975119bbf965632d0e5d4f8fa9bcf1f611f9d2b6"
+checksum = "3c83d054f8e180d8e2e3dbbf13e92a0a5f5b6607bb0bf0250c9ef286e6796bde"
 dependencies = [
  "darling",
  "proc-macro2",
@@ -745,9 +745,9 @@ dependencies = [
 
 [[package]]
 name = "thruput-xdrs"
-version = "0.19.0"
+version = "0.19.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "61a4339d8fbe0ff78565f3ff695708eb3365c077ef8a34c08252657e6e1034da"
+checksum = "9e3f30c70580eb323d243743835f4f4eb415d9c61272c47a26ed1a8832a276c3"
 dependencies = [
  "thruput-xdr-common",
  "thruput-xdr-derive",
