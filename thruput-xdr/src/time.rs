@@ -15,32 +15,13 @@ use core::time::Duration;
 
 use crate::types::{BlockHeight, TimePoint, TimeSpan};
 
+/// A [`TimePoint`] and a [`TimeSpan`] count in nanoseconds.
 const NANOS_PER_SEC: u64 = 1_000_000_000;
 
-/// How many of the unit of [`TimePoint`] make a second: it counts in
-/// nanoseconds. The one place the unit is stated; everything else in this
-/// module is derived from it.
-const TICKS_PER_SEC: u64 = NANOS_PER_SEC;
-
-/// Converts a count of one unit of time into another, rounding down. `from`
-/// and `to` are how many of each unit make a second.
-const fn rescale(count: u64, from: u64, to: u64) -> u128 {
-    count as u128 * to as u128 / from as u128
-}
-
-/// The span of `count` of a unit of which `per_sec` make a second.
-const fn span_of(count: u64, per_sec: u64) -> TimeSpan {
-    let ticks = rescale(count, per_sec, TICKS_PER_SEC);
-    if ticks > u64::MAX as u128 {
-        panic!("overflow in TimeSpan constructor");
-    }
-    TimeSpan::new(ticks as u64)
-}
-
-/// The span of `count` of a unit that is `secs_each` seconds long.
-const fn span_of_secs(count: u64, secs_each: u64) -> TimeSpan {
-    match count.checked_mul(secs_each) {
-        Some(secs) => span_of(secs, 1),
+/// The span of `count` of a unit that is `nanos_each` nanoseconds long.
+const fn span_of(count: u64, nanos_each: u64) -> TimeSpan {
+    match count.checked_mul(nanos_each) {
+        Some(nanos) => TimeSpan::new(nanos),
         None => panic!("overflow in TimeSpan constructor"),
     }
 }
@@ -54,69 +35,68 @@ impl TimeSpan {
 
     /// A span of `nanos` nanoseconds.
     pub const fn from_nanos(nanos: u64) -> TimeSpan {
-        span_of(nanos, NANOS_PER_SEC)
+        TimeSpan::new(nanos)
     }
 
     /// A span of `micros` microseconds. Panics on overflow.
     pub const fn from_micros(micros: u64) -> TimeSpan {
-        span_of(micros, 1_000_000)
+        span_of(micros, 1_000)
     }
 
     /// A span of `millis` milliseconds. Panics on overflow.
     pub const fn from_millis(millis: u64) -> TimeSpan {
-        span_of(millis, 1_000)
+        span_of(millis, 1_000_000)
     }
 
     /// A span of `secs` seconds. Panics on overflow.
     pub const fn from_secs(secs: u64) -> TimeSpan {
-        span_of_secs(secs, 1)
+        span_of(secs, NANOS_PER_SEC)
     }
 
     /// A span of `mins` minutes. Panics on overflow.
     pub const fn from_mins(mins: u64) -> TimeSpan {
-        span_of_secs(mins, 60)
+        span_of(mins, 60 * NANOS_PER_SEC)
     }
 
     /// A span of `hours` hours. Panics on overflow.
     pub const fn from_hours(hours: u64) -> TimeSpan {
-        span_of_secs(hours, 3_600)
+        span_of(hours, 3_600 * NANOS_PER_SEC)
     }
 
     /// A span of `days` 24-hour days. Panics on overflow.
     pub const fn from_days(days: u64) -> TimeSpan {
-        span_of_secs(days, 86_400)
+        span_of(days, 86_400 * NANOS_PER_SEC)
     }
 
     /// The span as long as `duration`, or `None` if it is too long to
     /// represent. A span converts back with `Duration::from`.
     pub const fn from_duration(duration: Duration) -> Option<TimeSpan> {
-        let ticks = duration.as_nanos() * TICKS_PER_SEC as u128
-            / NANOS_PER_SEC as u128;
-        if ticks > u64::MAX as u128 {
+        let nanos = duration.as_nanos();
+        if nanos > u64::MAX as u128 {
             None
         } else {
-            Some(TimeSpan::new(ticks as u64))
+            Some(TimeSpan::new(nanos as u64))
         }
     }
 
     /// The whole seconds in the span.
     pub fn as_secs(self) -> u64 {
-        self.into_inner() / TICKS_PER_SEC
+        self.into_inner() / NANOS_PER_SEC
     }
 
     /// The whole milliseconds in the span.
     pub fn as_millis(self) -> u128 {
-        rescale(self.into_inner(), TICKS_PER_SEC, 1_000)
+        (self.into_inner() / 1_000_000) as u128
     }
 
     /// The whole microseconds in the span.
     pub fn as_micros(self) -> u128 {
-        rescale(self.into_inner(), TICKS_PER_SEC, 1_000_000)
+        (self.into_inner() / 1_000) as u128
     }
 
     /// The nanoseconds in the span.
     pub fn as_nanos(self) -> u128 {
-        rescale(self.into_inner(), TICKS_PER_SEC, NANOS_PER_SEC)
+        self.into_inner() as u128
     }
 
     /// `self + other`, or `None` on overflow.
@@ -161,22 +141,17 @@ impl TimeSpan {
     /// `self / period` and `self % period` are the two halves, and panic
     /// when `period` is zero.
     pub fn checked_div_rem(self, period: TimeSpan) -> Option<(u64, TimeSpan)> {
-        let (ticks, period) = (self.into_inner(), period.into_inner());
+        let (nanos, period) = (self.into_inner(), period.into_inner());
         Some((
-            ticks.checked_div(period)?,
-            TimeSpan::new(ticks.checked_rem(period)?),
+            nanos.checked_div(period)?,
+            TimeSpan::new(nanos.checked_rem(period)?),
         ))
     }
 }
 
 impl From<TimeSpan> for Duration {
     fn from(span: TimeSpan) -> Duration {
-        let ticks = span.into_inner();
-        Duration::new(
-            ticks / TICKS_PER_SEC,
-            rescale(ticks % TICKS_PER_SEC, TICKS_PER_SEC, NANOS_PER_SEC)
-                as u32,
-        )
+        Duration::from_nanos(span.into_inner())
     }
 }
 
@@ -251,20 +226,12 @@ impl TimePoint {
 impl TimePoint {
     /// The timepoint `nanos` nanoseconds after the Unix epoch.
     pub const fn from_unix_nanos(nanos: u64) -> TimePoint {
-        // Never out of range: a timepoint counts in nanoseconds or coarser.
-        TimePoint::new(rescale(nanos, NANOS_PER_SEC, TICKS_PER_SEC) as u64)
+        TimePoint::new(nanos)
     }
 
     /// The nanoseconds from the Unix epoch to the timepoint.
     pub fn as_unix_nanos(self) -> u64 {
-        match u64::try_from(rescale(
-            self.into_inner(),
-            TICKS_PER_SEC,
-            NANOS_PER_SEC,
-        )) {
-            Ok(nanos) => nanos,
-            Err(_) => panic!("overflow in TimePoint::as_unix_nanos"),
-        }
+        self.into_inner()
     }
 }
 
@@ -719,7 +686,7 @@ mod tests {
         assert_eq!(TimeSpan::from_mins(60), TimeSpan::from_hours(1));
         assert_eq!(TimeSpan::from_hours(24), DAY);
         assert_eq!(DAY.as_secs(), 86_400);
-        assert_eq!(TimeSpan::from_secs(1), TimeSpan::new(TICKS_PER_SEC));
+        assert_eq!(TimeSpan::from_secs(1), TimeSpan::new(NANOS_PER_SEC));
         assert!(TimeSpan::ZERO < TICK && DAY < LONGEST);
     }
 
@@ -942,7 +909,7 @@ mod tests {
 
         assert_eq!(
             TimePoint::UNIX_EPOCH + TimeSpan::from_secs(5),
-            timepoint(5 * TICKS_PER_SEC)
+            timepoint(5 * NANOS_PER_SEC)
         );
     }
 
@@ -1017,7 +984,7 @@ mod tests {
             }
         }
 
-        let last_day = u64::MAX / TICKS_PER_SEC / 86_400;
+        let last_day = u64::MAX / NANOS_PER_SEC / 86_400;
         let mut date = (1970, 1, 1);
         assert_eq!(civil_from_days(0), date);
         for days in 1..=last_day {
