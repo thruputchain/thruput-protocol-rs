@@ -6,6 +6,10 @@ use thruput_xdr::auth_claim::*;
 use thruput_xdr::auth_token::*;
 use thruput_xdr::event::*;
 use thruput_xdr::invoke_args::*;
+// The generated transaction_trace uses OutboundMessageId once the protocol
+// defines it; unused on protocols before that.
+#[allow(unused_imports)]
+use thruput_xdr::outbound_queue::*;
 use thruput_xdr::retrocausal_queue::*;
 use thruput_xdr::storage_item::*;
 use thruput_xdr::syscall_error::*;
