@@ -103,26 +103,21 @@ form, for the time left before a deadline, and
 [`TimePoint::checked_duration_since`] returns `None` when the argument is
 later. Subtracting one height from another is a plain signed difference.
 
-### Hosts
+### Plain numbers
 
-Code that runs outside a contract, such as a node, an indexer or a test
-environment, holds times and heights as plain numbers at its edges: a
-clock, a database column, a JSON field. For it there is one conversion pair
-on each type, named for what the number counts:
+Where a time or a height has to be a plain number, such as a clock reading,
+a database column or a JSON field, there is one conversion pair on each
+type, named for what the number counts:
 
 | Type | From a number | To a number |
 |---|---|---|
-| `TimePoint` | `TimePoint::from_unix_nanos` | `TimePoint::as_unix_nanos` |
+| `TimePoint` | [`TimePoint::from_unix_nanos`] | [`TimePoint::as_unix_nanos`] |
 | `TimeSpan` | [`TimeSpan::from_nanos`] | [`TimeSpan::as_nanos`] |
-| `BlockHeight` | `BlockHeight::from_blocks` | `BlockHeight::as_blocks` |
+| `BlockHeight` | [`BlockHeight::from_blocks`] | [`BlockHeight::as_blocks`] |
 
-The `TimePoint` and `BlockHeight` pairs are compiled out of `riscv32`
-builds, so they are not there for a contract to call: a contract reads the
-block's timepoint and height from the syscalls, receives others as
-arguments or from storage, and derives the rest by arithmetic. A contract's
-native tests build for the host and do have them, to set the time and
-height a test runs at. Contract code that calls one compiles in those tests
-and fails when built for the chain.
+A contract rarely needs them: it reads the block's timepoint and height
+from the syscalls, receives others as arguments or from storage, and
+derives the rest by arithmetic.
 
 ### Printing and encoding
 

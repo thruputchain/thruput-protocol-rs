@@ -246,11 +246,7 @@ impl TimePoint {
     }
 }
 
-/// For hosts: a node, an indexer, a test environment. Absent from `riscv32`
-/// builds, so a contract that calls either fails to build for the chain; a
-/// contract gets the block's timepoint from the syscall and other timepoints
-/// by decoding or arithmetic.
-#[cfg(not(target_arch = "riscv32"))]
+/// Conversions to and from a plain number, which name what it counts.
 impl TimePoint {
     /// The timepoint `nanos` nanoseconds after the Unix epoch.
     pub const fn from_unix_nanos(nanos: u64) -> TimePoint {
@@ -572,11 +568,7 @@ impl BlockHeight {
     }
 }
 
-/// For hosts: a node, an indexer, a test environment. Absent from `riscv32`
-/// builds, so a contract that calls either fails to build for the chain; a
-/// contract gets the block's height from the syscall and other heights by
-/// decoding or arithmetic.
-#[cfg(not(target_arch = "riscv32"))]
+/// Conversions to and from a plain number, which name what it counts.
 impl BlockHeight {
     /// The height of the block that `blocks` blocks precede.
     pub const fn from_blocks(blocks: i64) -> BlockHeight {
