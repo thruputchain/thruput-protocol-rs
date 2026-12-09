@@ -52,10 +52,10 @@ thruput-operator = { path = "thruput-operator", version = "=0.74.0" }
 # Published on crates.io under thruput-* package names. The xdrs dependency keys
 # keep the library names that the generated bindings and xdr-derive output use;
 # the RPC crates' library names are their package names.
-xdrs = { package = "thruput-xdrs", version = "0.19.0", default-features = false, features = [
+xdrs = { package = "thruput-xdrs", version = "0.19.2", default-features = false, features = [
     "derive",
 ] }
-xdr-common = { package = "thruput-xdr-common", version = "0.19.0" }
+xdr-common = { package = "thruput-xdr-common", version = "0.19.2" }
 thruput-rpc-api = { version = "0.4.0" }
 thruput-rpc-driver = { version = "0.19.0" }
 schemars = { version = "1" }
