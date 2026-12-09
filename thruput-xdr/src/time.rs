@@ -1,23 +1,27 @@
-//! Arithmetic on `TimePoint`, `TimeSpan` and `BlockHeight`, and the `Debug`
-//! forms of the two time types. The rules are documented, with an example, in
-//! `docs/types.md`, which renders as the `types` module documentation; this
-//! module is private.
+//! Arithmetic on `TimePoint`, `TimeSpan` and `BlockHeight`, their conversions
+//! to and from plain numbers, and the `Debug` forms of the two time types.
+//! The rules are documented, with an example, in `docs/types.md`, which
+//! renders as the `types` module documentation; this module is private.
+//!
+//! This module is the only code that sees the integer inside any of the
+//! three, and it reaches it through `new` and `into_inner` alone.
 
 use core::fmt;
-use core::ops::{Add, AddAssign, Mul, Sub, SubAssign};
+use core::ops::{
+    Add, AddAssign, Div, DivAssign, Mul, MulAssign, Rem, RemAssign, Sub,
+    SubAssign,
+};
 use core::time::Duration;
 
 use crate::types::{BlockHeight, TimePoint, TimeSpan};
 
-/// How many of the unit of [`TimePoint`] make a second. The one place the
-/// unit is stated: everything else in this module is derived from it.
-const TICKS_PER_SEC: u64 = 1_000_000_000;
+/// A [`TimePoint`] and a [`TimeSpan`] count in nanoseconds.
+const NANOS_PER_SEC: u64 = 1_000_000_000;
 
-const NANOS_PER_TICK: u128 = 1_000_000_000 / TICKS_PER_SEC as u128;
-
-const fn scaled(count: u64, ticks_each: u64) -> TimeSpan {
-    match count.checked_mul(ticks_each) {
-        Some(ticks) => TimeSpan::new(ticks),
+/// The span of `count` of a unit that is `nanos_each` nanoseconds long.
+const fn span_of(count: u64, nanos_each: u64) -> TimeSpan {
+    match count.checked_mul(nanos_each) {
+        Some(nanos) => TimeSpan::new(nanos),
         None => panic!("overflow in TimeSpan constructor"),
     }
 }
@@ -26,68 +30,128 @@ impl TimeSpan {
     /// No time at all.
     pub const ZERO: TimeSpan = TimeSpan::new(0);
 
+    /// The longest span there is: about 584 years.
+    pub const MAX: TimeSpan = TimeSpan::new(u64::MAX);
+
+    /// A span of `nanos` nanoseconds.
+    pub const fn from_nanos(nanos: u64) -> TimeSpan {
+        TimeSpan::new(nanos)
+    }
+
+    /// A span of `micros` microseconds. Panics on overflow.
+    pub const fn from_micros(micros: u64) -> TimeSpan {
+        span_of(micros, 1_000)
+    }
+
+    /// A span of `millis` milliseconds. Panics on overflow.
+    pub const fn from_millis(millis: u64) -> TimeSpan {
+        span_of(millis, 1_000_000)
+    }
+
     /// A span of `secs` seconds. Panics on overflow.
     pub const fn from_secs(secs: u64) -> TimeSpan {
-        scaled(secs, TICKS_PER_SEC)
+        span_of(secs, NANOS_PER_SEC)
     }
 
     /// A span of `mins` minutes. Panics on overflow.
     pub const fn from_mins(mins: u64) -> TimeSpan {
-        scaled(mins, 60 * TICKS_PER_SEC)
+        span_of(mins, 60 * NANOS_PER_SEC)
     }
 
     /// A span of `hours` hours. Panics on overflow.
     pub const fn from_hours(hours: u64) -> TimeSpan {
-        scaled(hours, 3_600 * TICKS_PER_SEC)
+        span_of(hours, 3_600 * NANOS_PER_SEC)
     }
 
     /// A span of `days` 24-hour days. Panics on overflow.
     pub const fn from_days(days: u64) -> TimeSpan {
-        scaled(days, 86_400 * TICKS_PER_SEC)
+        span_of(days, 86_400 * NANOS_PER_SEC)
     }
 
-    /// The span as long as `duration`, rounded down to the unit of
-    /// [`TimePoint`], or `None` if it is too long to represent.
-    ///
-    /// The way to build a span shorter than a second:
-    /// `from_duration(Duration::from_millis(250))`. A span converts back
-    /// with `Duration::from`.
+    /// The span as long as `duration`, or `None` if it is too long to
+    /// represent. A span converts back with `Duration::from`.
     pub const fn from_duration(duration: Duration) -> Option<TimeSpan> {
-        let ticks = duration.as_nanos() / NANOS_PER_TICK;
-        if ticks > u64::MAX as u128 {
+        let nanos = duration.as_nanos();
+        if nanos > u64::MAX as u128 {
             None
         } else {
-            Some(TimeSpan::new(ticks as u64))
+            Some(TimeSpan::new(nanos as u64))
         }
     }
 
     /// The whole seconds in the span.
     pub fn as_secs(self) -> u64 {
-        *self / TICKS_PER_SEC
+        self.into_inner() / NANOS_PER_SEC
+    }
+
+    /// The whole milliseconds in the span.
+    pub fn as_millis(self) -> u128 {
+        (self.into_inner() / 1_000_000) as u128
+    }
+
+    /// The whole microseconds in the span.
+    pub fn as_micros(self) -> u128 {
+        (self.into_inner() / 1_000) as u128
+    }
+
+    /// The nanoseconds in the span.
+    pub fn as_nanos(self) -> u128 {
+        self.into_inner() as u128
     }
 
     /// `self + other`, or `None` on overflow.
     pub fn checked_add(self, other: TimeSpan) -> Option<TimeSpan> {
-        (*self).checked_add(*other).map(TimeSpan::new)
+        self.into_inner()
+            .checked_add(other.into_inner())
+            .map(TimeSpan::new)
     }
 
     /// `self - other`, or `None` if `other` is the longer.
     pub fn checked_sub(self, other: TimeSpan) -> Option<TimeSpan> {
-        (*self).checked_sub(*other).map(TimeSpan::new)
+        self.into_inner()
+            .checked_sub(other.into_inner())
+            .map(TimeSpan::new)
     }
 
     /// `self * count`, or `None` on overflow.
     pub fn checked_mul(self, count: u64) -> Option<TimeSpan> {
-        (*self).checked_mul(count).map(TimeSpan::new)
+        self.into_inner().checked_mul(count).map(TimeSpan::new)
+    }
+
+    /// `self / count`, rounded down, or `None` if `count` is zero.
+    pub fn checked_div(self, count: u64) -> Option<TimeSpan> {
+        self.into_inner().checked_div(count).map(TimeSpan::new)
+    }
+
+    /// How many whole `period`s fit in the span, and the time left over, or
+    /// `None` if `period` is [`TimeSpan::ZERO`].
+    ///
+    /// For which period of a schedule a moment falls in, and how far into
+    /// it:
+    ///
+    /// ```
+    /// use thruput_xdr::types::TimeSpan;
+    ///
+    /// let elapsed = TimeSpan::from_hours(50);
+    /// let (days, into_day) =
+    ///     elapsed.checked_div_rem(TimeSpan::from_days(1)).unwrap();
+    /// assert_eq!((days, into_day), (2, TimeSpan::from_hours(2)));
+    /// ```
+    ///
+    /// `self / period` and `self % period` are the two halves, and panic
+    /// when `period` is zero.
+    pub fn checked_div_rem(self, period: TimeSpan) -> Option<(u64, TimeSpan)> {
+        let (nanos, period) = (self.into_inner(), period.into_inner());
+        Some((
+            nanos.checked_div(period)?,
+            TimeSpan::new(nanos.checked_rem(period)?),
+        ))
     }
 }
 
 impl From<TimeSpan> for Duration {
     fn from(span: TimeSpan) -> Duration {
-        Duration::new(
-            *span / TICKS_PER_SEC,
-            ((*span % TICKS_PER_SEC) as u128 * NANOS_PER_TICK) as u32,
-        )
+        Duration::from_nanos(span.into_inner())
     }
 }
 
@@ -100,29 +164,39 @@ impl TimePoint {
     /// `t.duration_since(TimePoint::UNIX_EPOCH)` reads one back.
     pub const UNIX_EPOCH: TimePoint = TimePoint::new(0);
 
+    /// The latest timepoint there is, in the year 2554.
+    ///
+    /// The value for "never": a deadline that no block time reaches, or an
+    /// expiry that is not set. [`saturating_add`](Self::saturating_add)
+    /// stops here.
+    pub const MAX: TimePoint = TimePoint::new(u64::MAX);
+
     /// `self + span`, or `None` if that is past the end of the
     /// representable range.
     pub fn checked_add(self, span: TimeSpan) -> Option<TimePoint> {
-        (*self).checked_add(*span).map(TimePoint::new)
+        self.into_inner()
+            .checked_add(span.into_inner())
+            .map(TimePoint::new)
     }
 
     /// `self - span`, or `None` if that is before the Unix epoch.
     pub fn checked_sub(self, span: TimeSpan) -> Option<TimePoint> {
-        (*self).checked_sub(*span).map(TimePoint::new)
+        self.into_inner()
+            .checked_sub(span.into_inner())
+            .map(TimePoint::new)
     }
 
-    /// `self + span`, or the latest representable timepoint if that
-    /// overflows.
+    /// `self + span`, or [`TimePoint::MAX`] if that overflows.
     ///
     /// The natural form for a deadline that a caller-supplied span may push
     /// past the end of the range: the result then simply reads as "never".
     pub fn saturating_add(self, span: TimeSpan) -> TimePoint {
-        TimePoint::new((*self).saturating_add(*span))
+        TimePoint::new(self.into_inner().saturating_add(span.into_inner()))
     }
 
     /// `self - span`, or [`TimePoint::UNIX_EPOCH`] if that would precede it.
     pub fn saturating_sub(self, span: TimeSpan) -> TimePoint {
-        TimePoint::new((*self).saturating_sub(*span))
+        TimePoint::new(self.into_inner().saturating_sub(span.into_inner()))
     }
 
     /// The time from `earlier` to `self`, or [`TimeSpan::ZERO`] if `earlier`
@@ -133,7 +207,7 @@ impl TimePoint {
     /// [`checked_duration_since`](Self::checked_duration_since) returns
     /// `None`.
     pub fn duration_since(self, earlier: TimePoint) -> TimeSpan {
-        TimeSpan::new((*self).saturating_sub(*earlier))
+        TimeSpan::new(self.into_inner().saturating_sub(earlier.into_inner()))
     }
 
     /// The time from `earlier` to `self`, or `None` if `earlier` is in fact
@@ -142,7 +216,22 @@ impl TimePoint {
         self,
         earlier: TimePoint,
     ) -> Option<TimeSpan> {
-        (*self).checked_sub(*earlier).map(TimeSpan::new)
+        self.into_inner()
+            .checked_sub(earlier.into_inner())
+            .map(TimeSpan::new)
+    }
+}
+
+/// Conversions to and from a plain number, which name what it counts.
+impl TimePoint {
+    /// The timepoint `nanos` nanoseconds after the Unix epoch.
+    pub const fn from_unix_nanos(nanos: u64) -> TimePoint {
+        TimePoint::new(nanos)
+    }
+
+    /// The nanoseconds from the Unix epoch to the timepoint.
+    pub fn as_unix_nanos(self) -> u64 {
+        self.into_inner()
     }
 }
 
@@ -359,15 +448,73 @@ impl Mul<TimeSpan> for u64 {
     }
 }
 
+impl MulAssign<u64> for TimeSpan {
+    fn mul_assign(&mut self, rhs: u64) {
+        *self = *self * rhs;
+    }
+}
+
+impl Div<u64> for TimeSpan {
+    type Output = TimeSpan;
+
+    fn div(self, rhs: u64) -> TimeSpan {
+        self.checked_div(rhs)
+            .expect("division of time span by zero")
+    }
+}
+
+impl DivAssign<u64> for TimeSpan {
+    fn div_assign(&mut self, rhs: u64) {
+        *self = *self / rhs;
+    }
+}
+
+/// How many whole `rhs` fit in the span.
+impl Div for TimeSpan {
+    type Output = u64;
+
+    fn div(self, rhs: TimeSpan) -> u64 {
+        match self.checked_div_rem(rhs) {
+            Some((count, _)) => count,
+            None => panic!("division of time span by zero time span"),
+        }
+    }
+}
+
+/// The time left over after the whole `rhs` that fit in the span.
+impl Rem for TimeSpan {
+    type Output = TimeSpan;
+
+    fn rem(self, rhs: TimeSpan) -> TimeSpan {
+        match self.checked_div_rem(rhs) {
+            Some((_, rest)) => rest,
+            None => panic!("remainder of time span by zero time span"),
+        }
+    }
+}
+
+impl RemAssign for TimeSpan {
+    fn rem_assign(&mut self, rhs: TimeSpan) {
+        *self = *self % rhs;
+    }
+}
+
 impl BlockHeight {
+    /// The height of the chain's first block.
+    pub const ZERO: BlockHeight = BlockHeight::new(0);
+
+    /// The greatest height there is: one that no chain reaches, for an
+    /// expiry that is not set.
+    pub const MAX: BlockHeight = BlockHeight::new(i64::MAX);
+
     /// `self + blocks`, or `None` on overflow.
     pub fn checked_add(self, blocks: i64) -> Option<BlockHeight> {
-        (*self).checked_add(blocks).map(BlockHeight::new)
+        self.into_inner().checked_add(blocks).map(BlockHeight::new)
     }
 
     /// `self - blocks`, or `None` on overflow.
     pub fn checked_sub(self, blocks: i64) -> Option<BlockHeight> {
-        (*self).checked_sub(blocks).map(BlockHeight::new)
+        self.into_inner().checked_sub(blocks).map(BlockHeight::new)
     }
 
     /// The blocks from `earlier` to `self`: negative if `earlier` is in fact
@@ -385,7 +532,31 @@ impl BlockHeight {
     /// The blocks from `earlier` to `self`, or `None` if the difference
     /// overflows `i64`.
     pub fn checked_blocks_since(self, earlier: BlockHeight) -> Option<i64> {
-        (*self).checked_sub(*earlier)
+        self.into_inner().checked_sub(earlier.into_inner())
+    }
+}
+
+/// Conversions to and from a plain number, which name what it counts.
+impl BlockHeight {
+    /// The height of the block that `blocks` blocks precede.
+    pub const fn from_blocks(blocks: i64) -> BlockHeight {
+        BlockHeight::new(blocks)
+    }
+
+    /// The number of blocks that precede the block at this height.
+    pub fn as_blocks(self) -> i64 {
+        self.into_inner()
+    }
+}
+
+/// The height as its number of blocks: `1000`.
+///
+/// Behind `std`, as the `Display` impls of the generated enums are, so that
+/// a contract does not pull in formatting code by printing a height.
+#[cfg(feature = "std")]
+impl fmt::Display for BlockHeight {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Display::fmt(&self.into_inner(), f)
     }
 }
 
@@ -474,15 +645,17 @@ mod tests {
     use super::*;
 
     const DAY: TimeSpan = TimeSpan::from_days(1);
+    /// The shortest span that is not zero, whatever the unit.
     const TICK: TimeSpan = TimeSpan::new(1);
-    const LONGEST: TimeSpan = TimeSpan::new(u64::MAX);
+    const LONGEST: TimeSpan = TimeSpan::MAX;
 
+    /// The timepoint `ticks` of the unit after the epoch.
     fn timepoint(ticks: u64) -> TimePoint {
         TimePoint::new(ticks)
     }
 
     fn height(blocks: i64) -> BlockHeight {
-        BlockHeight::new(blocks)
+        BlockHeight::from_blocks(blocks)
     }
 
     #[test]
@@ -513,8 +686,145 @@ mod tests {
         assert_eq!(TimeSpan::from_mins(60), TimeSpan::from_hours(1));
         assert_eq!(TimeSpan::from_hours(24), DAY);
         assert_eq!(DAY.as_secs(), 86_400);
-        assert_eq!(TimeSpan::from_secs(1), TimeSpan::new(TICKS_PER_SEC));
+        assert_eq!(TimeSpan::from_secs(1), TimeSpan::new(NANOS_PER_SEC));
         assert!(TimeSpan::ZERO < TICK && DAY < LONGEST);
+    }
+
+    #[test]
+    fn spans_build_from_and_read_as_parts_of_a_second() {
+        const BLINK: TimeSpan = TimeSpan::from_millis(250);
+        assert_eq!(4 * BLINK, TimeSpan::from_secs(1));
+        assert_eq!(TimeSpan::from_micros(250_000), BLINK);
+        assert_eq!(TimeSpan::from_nanos(250_000_000), BLINK);
+        assert_eq!(
+            TimeSpan::from_duration(Duration::from_millis(250)),
+            Some(BLINK)
+        );
+
+        let span = TimeSpan::from_secs(1) + TimeSpan::from_nanos(999_999_999);
+        assert_eq!(span.as_secs(), 1);
+        assert_eq!(span.as_millis(), 1_999);
+        assert_eq!(span.as_micros(), 1_999_999);
+        assert_eq!(span.as_nanos(), 1_999_999_999);
+
+        // Each accessor reads the whole range, as `Duration`'s do.
+        assert_eq!(LONGEST.as_nanos(), Duration::from(LONGEST).as_nanos());
+        assert_eq!(LONGEST.as_micros(), Duration::from(LONGEST).as_micros());
+        assert_eq!(LONGEST.as_millis(), Duration::from(LONGEST).as_millis());
+        assert_eq!(LONGEST.as_secs(), Duration::from(LONGEST).as_secs());
+        assert_eq!(
+            TimeSpan::from_nanos(u64::MAX).as_nanos(),
+            u64::MAX as u128
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "overflow in TimeSpan constructor")]
+    fn a_span_of_millis_past_the_range_panics() {
+        let _ = TimeSpan::from_millis(u64::MAX);
+    }
+
+    #[test]
+    fn spans_divide() {
+        let hour = TimeSpan::from_hours(1);
+        let elapsed = TimeSpan::from_mins(150);
+        assert_eq!(
+            elapsed.checked_div_rem(hour),
+            Some((2, TimeSpan::from_mins(30)))
+        );
+        assert_eq!(elapsed / hour, 2);
+        assert_eq!(elapsed % hour, TimeSpan::from_mins(30));
+        assert_eq!(hour.checked_div_rem(elapsed), Some((0, hour)));
+        assert_eq!(
+            elapsed.checked_div_rem(elapsed),
+            Some((1, TimeSpan::ZERO))
+        );
+        assert_eq!(elapsed.checked_div_rem(TimeSpan::ZERO), None);
+        assert_eq!(
+            LONGEST.checked_div_rem(TICK),
+            Some((u64::MAX, TimeSpan::ZERO))
+        );
+
+        assert_eq!(hour / 4, TimeSpan::from_mins(15));
+        assert_eq!(hour.checked_div(4), Some(TimeSpan::from_mins(15)));
+        assert_eq!(TICK / 2, TimeSpan::ZERO);
+        assert_eq!(hour.checked_div(0), None);
+
+        let mut span = hour;
+        span /= 2;
+        span *= 3;
+        assert_eq!(span, TimeSpan::from_mins(90));
+        span %= hour;
+        assert_eq!(span, TimeSpan::from_mins(30));
+    }
+
+    #[test]
+    #[should_panic(expected = "division of time span by zero")]
+    fn dividing_a_span_by_zero_panics() {
+        let _ = DAY / 0;
+    }
+
+    #[test]
+    #[should_panic(expected = "division of time span by zero time span")]
+    fn dividing_a_span_by_no_time_panics() {
+        let _ = DAY / TimeSpan::ZERO;
+    }
+
+    #[test]
+    #[should_panic(expected = "remainder of time span by zero time span")]
+    fn the_remainder_of_a_span_by_no_time_panics() {
+        let _ = DAY % TimeSpan::ZERO;
+    }
+
+    #[test]
+    fn timepoints_convert_to_and_from_unix_nanoseconds() {
+        const START: TimePoint =
+            TimePoint::from_unix_nanos(1_700_000_000_500_000_000);
+        assert_eq!(START.as_unix_nanos(), 1_700_000_000_500_000_000);
+        assert_eq!(
+            START,
+            TimePoint::UNIX_EPOCH
+                + TimeSpan::from_secs(1_700_000_000)
+                + TimeSpan::from_millis(500)
+        );
+        assert_eq!(TimePoint::from_unix_nanos(0), TimePoint::UNIX_EPOCH);
+        assert_eq!(TimePoint::UNIX_EPOCH.as_unix_nanos(), 0);
+        assert_eq!(
+            TimePoint::from_unix_nanos(TimePoint::MAX.as_unix_nanos()),
+            TimePoint::MAX
+        );
+    }
+
+    #[test]
+    fn the_latest_timepoint_is_never() {
+        let never = TimePoint::MAX;
+        assert!(TimePoint::from_unix_nanos(u64::MAX - 1) < never);
+        assert_eq!(never.checked_add(TICK), None);
+        assert_eq!(never.saturating_add(DAY), never);
+        assert_eq!(TimePoint::UNIX_EPOCH.saturating_add(TimeSpan::MAX), never);
+        assert_eq!(never - TimePoint::UNIX_EPOCH, TimeSpan::MAX);
+    }
+
+    #[test]
+    fn heights_convert_to_and_from_blocks() {
+        const EXPIRY: BlockHeight = BlockHeight::from_blocks(1_000);
+        assert_eq!(EXPIRY.as_blocks(), 1_000);
+        assert_eq!(BlockHeight::ZERO + 1_000, EXPIRY);
+        assert_eq!(EXPIRY - BlockHeight::ZERO, 1_000);
+        assert_eq!(BlockHeight::ZERO.as_blocks(), 0);
+        assert_eq!(BlockHeight::MAX.as_blocks(), i64::MAX);
+        assert_eq!(BlockHeight::MAX.checked_add(1), None);
+        assert!(EXPIRY < BlockHeight::MAX);
+    }
+
+    #[cfg(feature = "std")]
+    #[test]
+    fn a_height_displays_as_its_number_of_blocks() {
+        extern crate alloc;
+        use alloc::format;
+
+        assert_eq!(format!("{}", height(1_000)), "1000");
+        assert_eq!(format!("{:>6}", height(-42)), "   -42");
     }
 
     #[test]
@@ -599,7 +909,7 @@ mod tests {
 
         assert_eq!(
             TimePoint::UNIX_EPOCH + TimeSpan::from_secs(5),
-            timepoint(5 * TICKS_PER_SEC)
+            timepoint(5 * NANOS_PER_SEC)
         );
     }
 
@@ -674,7 +984,7 @@ mod tests {
             }
         }
 
-        let last_day = u64::MAX / TICKS_PER_SEC / 86_400;
+        let last_day = u64::MAX / NANOS_PER_SEC / 86_400;
         let mut date = (1970, 1, 1);
         assert_eq!(civil_from_days(0), date);
         for days in 1..=last_day {

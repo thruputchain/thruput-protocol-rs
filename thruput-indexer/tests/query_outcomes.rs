@@ -52,8 +52,8 @@ fn empty_success_is_distinct_from_cursor_failure() {
         page: thruput_indexer::EventPage {
             events: Default::default(),
             cursor: Default::default(),
-            latest_block: 0.into(),
-            oldest_block: 0.into(),
+            latest_block: thruput_xdr::types::BlockHeight::ZERO,
+            oldest_block: thruput_xdr::types::BlockHeight::ZERO,
         },
     };
     let bytes = xdrs::txs::encode(&success).unwrap();
