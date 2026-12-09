@@ -582,6 +582,10 @@ impl BlockHeight {
 }
 
 /// The height as its number of blocks: `1000`.
+///
+/// Behind `std`, as the `Display` impls of the generated enums are, so that
+/// a contract does not pull in formatting code by printing a height.
+#[cfg(feature = "std")]
 impl fmt::Display for BlockHeight {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         fmt::Display::fmt(&self.into_inner(), f)
@@ -845,6 +849,7 @@ mod tests {
         assert!(EXPIRY < BlockHeight::MAX);
     }
 
+    #[cfg(feature = "std")]
     #[test]
     fn a_height_displays_as_its_number_of_blocks() {
         extern crate alloc;

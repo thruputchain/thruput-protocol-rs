@@ -123,7 +123,7 @@ derives the rest by arithmetic.
 
 `Debug` prints a timepoint as an RFC 3339 UTC timestamp, and a span as
 [`core::time::Duration`] prints, rather than as a bare count of the unit.
-`Display` prints a height as its number of blocks.
+With the `std` feature, `Display` prints a height as its number of blocks.
 
 Each of the three encodes as its one integer: a `TimePoint` and a
 `TimeSpan` as an unsigned 64-bit count of nanoseconds, a `BlockHeight` as a
