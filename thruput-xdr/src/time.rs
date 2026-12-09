@@ -15,11 +15,12 @@ use core::time::Duration;
 
 use crate::types::{BlockHeight, TimePoint, TimeSpan};
 
-/// How many of the unit of [`TimePoint`] make a second. The one place the
-/// unit is stated: everything else in this module is derived from it.
-const TICKS_PER_SEC: u64 = 1_000_000_000;
-
 const NANOS_PER_SEC: u64 = 1_000_000_000;
+
+/// How many of the unit of [`TimePoint`] make a second: it counts in
+/// nanoseconds. The one place the unit is stated; everything else in this
+/// module is derived from it.
+const TICKS_PER_SEC: u64 = NANOS_PER_SEC;
 
 /// Converts a count of one unit of time into another, rounding down. `from`
 /// and `to` are how many of each unit make a second.
