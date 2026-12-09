@@ -82,6 +82,8 @@ impl DerefMut for Protocol {
 
 /// uint64_t, Unix time as nanoseconds elapsed since
 /// January 1, 1970 UTC
+// The Rust bindings keep the integer private, so that code states the unit
+// of any number it converts to or from one of these.
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "xdrs", derive(ReadXDR, WriteXDR, ConstXDRSize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -92,31 +94,12 @@ pub struct TimePoint {
     inner: u64,
 }
 
-impl From<u64> for TimePoint {
-    fn from(_inner: u64) -> Self {
-        Self { inner: _inner }
-    }
-}
-
 impl TimePoint {
-    pub fn into_inner(self) -> u64 {
+    pub(crate) const fn into_inner(self) -> u64 {
         self.inner
     }
-    pub const fn new(_inner: u64) -> Self {
+    pub(crate) const fn new(_inner: u64) -> Self {
         Self { inner: _inner }
-    }
-}
-
-impl Deref for TimePoint {
-    type Target = u64;
-    fn deref(&self) -> &Self::Target {
-        &self.inner
-    }
-}
-
-impl DerefMut for TimePoint {
-    fn deref_mut(&mut self) -> &mut Self::Target {
-        &mut self.inner
     }
 }
 
@@ -132,31 +115,12 @@ pub struct TimeSpan {
     inner: u64,
 }
 
-impl From<u64> for TimeSpan {
-    fn from(_inner: u64) -> Self {
-        Self { inner: _inner }
-    }
-}
-
 impl TimeSpan {
-    pub fn into_inner(self) -> u64 {
+    pub(crate) const fn into_inner(self) -> u64 {
         self.inner
     }
-    pub const fn new(_inner: u64) -> Self {
+    pub(crate) const fn new(_inner: u64) -> Self {
         Self { inner: _inner }
-    }
-}
-
-impl Deref for TimeSpan {
-    type Target = u64;
-    fn deref(&self) -> &Self::Target {
-        &self.inner
-    }
-}
-
-impl DerefMut for TimeSpan {
-    fn deref_mut(&mut self) -> &mut Self::Target {
-        &mut self.inner
     }
 }
 
@@ -1699,30 +1663,11 @@ pub struct BlockHeight {
     inner: i64,
 }
 
-impl From<i64> for BlockHeight {
-    fn from(_inner: i64) -> Self {
-        Self { inner: _inner }
-    }
-}
-
 impl BlockHeight {
-    pub fn into_inner(self) -> i64 {
+    pub(crate) const fn into_inner(self) -> i64 {
         self.inner
     }
-    pub const fn new(_inner: i64) -> Self {
+    pub(crate) const fn new(_inner: i64) -> Self {
         Self { inner: _inner }
-    }
-}
-
-impl Deref for BlockHeight {
-    type Target = i64;
-    fn deref(&self) -> &Self::Target {
-        &self.inner
-    }
-}
-
-impl DerefMut for BlockHeight {
-    fn deref_mut(&mut self) -> &mut Self::Target {
-        &mut self.inner
     }
 }
