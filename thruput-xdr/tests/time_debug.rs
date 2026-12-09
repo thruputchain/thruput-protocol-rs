@@ -47,7 +47,7 @@ fn the_fraction_of_a_second_drops_trailing_zeros() {
         "TimePoint(2023-11-14T22:13:20.00012Z)"
     );
     assert_eq!(
-        format!("{:?}", TimePoint::new(1)),
+        format!("{:?}", TimePoint::from_unix_nanos(1)),
         "TimePoint(1970-01-01T00:00:00.000000001Z)"
     );
 }
@@ -55,7 +55,7 @@ fn the_fraction_of_a_second_drops_trailing_zeros() {
 #[test]
 fn the_latest_timepoint_prints_in_full() {
     assert_eq!(
-        format!("{:?}", TimePoint::new(u64::MAX)),
+        format!("{:?}", TimePoint::from_unix_nanos(u64::MAX)),
         "TimePoint(2554-07-21T23:34:33.709551615Z)"
     );
 }
@@ -63,7 +63,7 @@ fn the_latest_timepoint_prints_in_full() {
 #[test]
 fn a_span_prints_as_a_duration() {
     assert_eq!(format!("{:?}", TimeSpan::ZERO), "TimeSpan(0ns)");
-    assert_eq!(format!("{:?}", TimeSpan::new(1)), "TimeSpan(1ns)");
+    assert_eq!(format!("{:?}", TimeSpan::from_nanos(1)), "TimeSpan(1ns)");
     assert_eq!(
         format!(
             "{:?}",
@@ -73,7 +73,7 @@ fn a_span_prints_as_a_duration() {
     );
     assert_eq!(format!("{:?}", TimeSpan::from_days(7)), "TimeSpan(604800s)");
     assert_eq!(
-        format!("{:.1?}", TimeSpan::new(1_234_567_890)),
+        format!("{:.1?}", TimeSpan::from_nanos(1_234_567_890)),
         "TimeSpan(1.2s)"
     );
 }

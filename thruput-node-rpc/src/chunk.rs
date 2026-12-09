@@ -104,7 +104,7 @@ mod tests {
         // The record a handler receives is what the dispatcher decoded from
         // the wire, so go through the wire form.
         let chunk = NativeTokensTransferredChunk {
-            block: BlockHeight::new(42),
+            block: BlockHeight::from_blocks(42),
             chunk_index: 1,
             chunk_count: 3,
             deltas: VecM(vec![delta(1), delta(2)]),
@@ -113,7 +113,7 @@ mod tests {
         let decoded: NativeTokensTransferredChunk =
             xdrs::txs::decode(&bytes).expect("decodes");
         let (block, position, deltas) = decoded.into_chunk();
-        assert_eq!(block, BlockHeight::new(42));
+        assert_eq!(block, BlockHeight::from_blocks(42));
         assert_eq!(position, ChunkPosition::new(1, 3));
         assert_eq!(deltas, VecM(vec![delta(1), delta(2)]));
     }
@@ -125,13 +125,13 @@ mod tests {
             auth_data: None,
         };
         let chunk = KeyChangeChunk {
-            height: BlockHeight::new(5),
+            height: BlockHeight::from_blocks(5),
             chunk_index: 0,
             chunk_count: 1,
             changes: VecM(vec![change.clone()]),
         };
         let (height, position, changes) = chunk.into_chunk();
-        assert_eq!(height, BlockHeight::new(5));
+        assert_eq!(height, BlockHeight::from_blocks(5));
         assert_eq!(position, ChunkPosition::new(0, 1));
         assert_eq!(changes, VecM(vec![change]));
     }

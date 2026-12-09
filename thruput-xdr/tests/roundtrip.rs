@@ -27,9 +27,9 @@ use thruput_xdr::transaction::{
     Transaction, Uniquifier,
 };
 use thruput_xdr::types::{
-    ContractAddress, Ed25519PublicKey, Ed25519Signature, MlDsa65PublicKey,
-    MlDsa65Signature, PublicKey, PublicKeyHash, SHA256Hash, Signature,
-    int128_xdr,
+    BlockHeight, ContractAddress, Ed25519PublicKey, Ed25519Signature,
+    MlDsa65PublicKey, MlDsa65Signature, PublicKey, PublicKeyHash, SHA256Hash,
+    Signature, int128_xdr,
 };
 use xdrs::{BytesM, VecM};
 
@@ -125,7 +125,7 @@ fn sample_transaction() -> Transaction {
     Transaction {
         invocation: sample_invocation(),
         uniquifier: Uniquifier {
-            block_expiry_height: 1234.into(),
+            block_expiry_height: BlockHeight::from_blocks(1234),
             nonce: 0xDEAD_BEEF,
         },
         contracts_to_deploy: vec![
@@ -190,7 +190,7 @@ fn sample_auth_data() -> AddressAuthData {
     AddressAuthData {
         public_keys,
         required_weight: kDefaultNewAddressRequiredWeight,
-        last_written_height: 99.into(),
+        last_written_height: BlockHeight::from_blocks(99),
     }
 }
 
@@ -371,7 +371,7 @@ fn empty_containers_roundtrip() {
     let auth = AddressAuthData {
         public_keys: std::array::from_fn(|_| PublicKeyConfigOpt::new(None)),
         required_weight: 0,
-        last_written_height: 0.into(),
+        last_written_height: BlockHeight::ZERO,
     };
     roundtrip(&auth);
 }

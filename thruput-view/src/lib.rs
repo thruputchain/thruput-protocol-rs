@@ -39,12 +39,12 @@ mod tests {
             request: ViewGatewayBatchQuery,
         ) -> Result<ViewGatewayBatchResult, ProgramError> {
             assert_eq!(request.calls.0, vec![query(), query()]);
-            assert_eq!(request.min_height, Some(BlockHeight::from(42)));
+            assert_eq!(request.min_height, Some(BlockHeight::from_blocks(42)));
             assert_eq!(request.budget_millis, 1000);
             assert_eq!(request.max_response_bytes, 1_048_576);
             Ok(ViewGatewayBatchResult::ViewGatewayBatchOk {
                 payload: ViewGatewayBatchPayload {
-                    height: BlockHeight::from(42),
+                    height: BlockHeight::from_blocks(42),
                     results: VecM(vec![
                         TransactionViewResult {
                             gas_consumed: 17,
@@ -138,7 +138,7 @@ mod tests {
     fn ok(output: InvocationFrameOutput) -> ViewGatewayResult {
         ViewGatewayResult::ViewGatewayOk {
             payload: ViewGatewayPayload {
-                height: BlockHeight::from(42),
+                height: BlockHeight::from_blocks(42),
                 output,
                 gas_consumed: 77,
                 events: VecM(vec![]),
@@ -163,7 +163,9 @@ mod tests {
             },
             forwarded_tokens: VecM(vec![]),
             invoke_flags: InvokeFlag::ReadOnly.0.cast_unsigned(),
-            block_timepoint: TimePoint::new(1_700_000_000_000_000_000),
+            block_timepoint: TimePoint::from_unix_nanos(
+                1_700_000_000_000_000_000,
+            ),
         }
     }
 
@@ -239,7 +241,7 @@ mod tests {
 
         match result {
             ViewGatewayResult::ViewGatewayOk { payload } => {
-                assert_eq!(*payload.height, 42);
+                assert_eq!(payload.height, BlockHeight::from_blocks(42));
                 assert_eq!(
                     payload.output,
                     InvocationFrameOutput::Return {
@@ -252,7 +254,7 @@ mod tests {
 
         let batch = ViewGatewayBatchQuery {
             calls: VecM(vec![query(), query()]),
-            min_height: Some(BlockHeight::from(42)),
+            min_height: Some(BlockHeight::from_blocks(42)),
             budget_millis: 1000,
             max_response_bytes: 1_048_576,
         };
@@ -282,8 +284,8 @@ mod tests {
         let mut failures =
             vec![ViewGatewayBatchResult::ViewGatewayBatchHeightUnavailable {
                 height_unavailable: ViewGatewayHeightUnavailable {
-                    requested: BlockHeight::from(50),
-                    observed: BlockHeight::from(42),
+                    requested: BlockHeight::from_blocks(50),
+                    observed: BlockHeight::from_blocks(42),
                 },
             }];
         failures.extend([1, 3, 4, 5, 6, 99].map(|code| {
