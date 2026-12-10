@@ -141,15 +141,118 @@ pub struct RetrocausalQueueInsertDelta {
     pub added_entries: VecM<QueueEntry, kRetrocausalQueueBlockEntriesMaxLen>,
 }
 
+// How an RCQ delta consumes. kRcqNoConsume and kRcqConsume encode exactly like
+// an absent and a present RetrocausalQueueConsumeDelta pointer.
+//
+// The replace statuses are for a transaction that deleted or overwrote the
+// key before using it as a queue: the queue starts empty and every entry of a
+// committed queue at the key is consumed. The executor leaves that consume to
+// HogDb, which knows the committed queue, so a replace names no past-block
+// position. kRcqReplace makes the delta the block's consumer only when the
+// committed queue still has live entries; kRcqReplaceConsume always does, and
+// carries the current-block entries consumed (as current_block_consumed).
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[cfg_attr(feature = "xdrs", derive(ReadXDR, WriteXDR, ConstXDRSize))]
+#[cfg_attr(feature = "serde", serde(transparent))]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Copy)]
+#[repr(transparent)]
+pub struct RetrocausalQueueConsumeStatus(pub i32);
+
+impl RetrocausalQueueConsumeStatus {
+    pub const kRcqNoConsume: Self = Self(0);
+    pub const kRcqConsume: Self = Self(1);
+    pub const kRcqReplace: Self = Self(2);
+    pub const kRcqReplaceConsume: Self = Self(3);
+}
+
+impl From<i32> for RetrocausalQueueConsumeStatus {
+    fn from(v: i32) -> Self {
+        Self(v)
+    }
+}
+
+#[cfg(feature = "xdrs")]
+impl xdrs::XDRDiscriminant for RetrocausalQueueConsumeStatus {
+    const ENCODING: xdrs::DiscriminantEncoding = xdrs::DiscriminantEncoding::Signed;
+    fn discriminant(&self) -> i32 {
+        self.0
+    }
+    fn from_discriminant(d: i32) -> Self {
+        Self(d)
+    }
+}
+
+#[cfg(feature = "std")]
+impl core::fmt::Display for RetrocausalQueueConsumeStatus {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self.0 {
+            x if x == Self::kRcqNoConsume.0 => {
+                f.write_str("RetrocausalQueueConsumeStatus::kRcqNoConsume")
+            }
+            x if x == Self::kRcqConsume.0 => {
+                f.write_str("RetrocausalQueueConsumeStatus::kRcqConsume")
+            }
+            x if x == Self::kRcqReplace.0 => {
+                f.write_str("RetrocausalQueueConsumeStatus::kRcqReplace")
+            }
+            x if x == Self::kRcqReplaceConsume.0 => {
+                f.write_str("RetrocausalQueueConsumeStatus::kRcqReplaceConsume")
+            }
+            _ => write!(f, "RetrocausalQueueConsumeStatus({})", self.0),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[cfg_attr(feature = "xdrs", derive(ReadXDR, WriteXDR, ConstXDRSize))]
+#[cfg_attr(feature = "xdrs", xdr(discriminant = "RetrocausalQueueConsumeStatus"))]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[repr(i32)]
+#[non_exhaustive]
+pub enum RetrocausalQueueConsume {
+    kRcqNoConsume = RetrocausalQueueConsumeStatus::kRcqNoConsume.0 as i32,
+    kRcqReplace = RetrocausalQueueConsumeStatus::kRcqReplace.0 as i32,
+    // #[cpp(box)]
+    kRcqConsume {
+        delta: RetrocausalQueueConsumeDelta,
+    } = RetrocausalQueueConsumeStatus::kRcqConsume.0 as i32,
+    kRcqReplaceConsume {
+        current_block_consumed: VecM<QueueEntry, kRetrocausalQueueBlockEntriesMaxLen>,
+    } = RetrocausalQueueConsumeStatus::kRcqReplaceConsume.0 as i32,
+}
+
+impl RetrocausalQueueConsume {
+    #[allow(clippy::match_single_binding)]
+    pub fn status(&self) -> RetrocausalQueueConsumeStatus {
+        match self {
+            RetrocausalQueueConsume::kRcqNoConsume => {
+                RetrocausalQueueConsumeStatus::kRcqNoConsume
+            }
+            RetrocausalQueueConsume::kRcqReplace => {
+                RetrocausalQueueConsumeStatus::kRcqReplace
+            }
+            RetrocausalQueueConsume::kRcqConsume { .. } => {
+                RetrocausalQueueConsumeStatus::kRcqConsume
+            }
+            RetrocausalQueueConsume::kRcqReplaceConsume { .. } => {
+                RetrocausalQueueConsumeStatus::kRcqReplaceConsume
+            }
+        }
+    }
+}
+
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "xdrs", derive(ReadXDR, WriteXDR, ConstXDRSize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[repr(C)]
 pub struct RetrocausalQueueDelta {
-    // set to null if no entries are consumed.
     // This version of the retrocausal queue is single-consumer multi-producer.
-    pub consume: Option<RetrocausalQueueConsumeDelta>,
+    // The status is inline; the consume delta itself is boxed.
+    pub consume: RetrocausalQueueConsume,
     pub insert: RetrocausalQueueInsertDelta,
     // Concurrent entries observed (e.g. via peek) but not consumed.
     // The db validates that each entry was actually inserted by a concurrent
