@@ -1247,7 +1247,7 @@ pub struct SyscallGetContractHashTrace {
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[repr(C)]
 pub struct SyscallOutboundQueueInsertInputs {
-    pub message: BytesM,
+    pub message_id: OutboundMessageId,
 }
 
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]

@@ -4380,14 +4380,14 @@ pub fn GetContractHash(address: Option<&ContractAddress>) -> SyscallResult<SHA25
 }
 ///<div class="warning"><strong>Experimental syscall.</strong> <code>OutboundQueueInsert</code> is outside the syscall API's compatibility contract: it may change or be removed in any release, and a chain may refuse to offer it.</div>
 ///
-///Adds a message to the current contract's outbound queue, for consumers that verify this chain as a light client. Not for events: use LogEvent. Discarded if the frame aborts.
+///Adds message_id to the current contract's outbound queue, for consumers that verify this chain as a light client. Not for events: use LogEvent. The block's tree of outbound messages (OutboundHash) gets a leaf of the current contract and message_id. The chain does not interpret message_id. Discarded if the frame aborts.
 ///
 ///Since syscall API 1.4.
 ///
 ///## Arguments
 ///
 ///### Inputs
-///- `message`
+///- `message_id`
 ///
 ///### Outputs
 ///- None
@@ -4395,15 +4395,15 @@ pub fn GetContractHash(address: Option<&ContractAddress>) -> SyscallResult<SHA25
 ///## Errors
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-///  The message is longer than kMaxOutboundMessageLen, or the current contract has already inserted kConfigParamMaxOutboundQueueBlockEntries messages in this transaction.
+///  The current contract has already inserted kConfigParamMaxOutboundQueueBlockEntries messages in this transaction.
 ///
 #[inline(always)]
-pub fn uninit_OutboundQueueInsert(message: &[u8]) -> SyscallResult<()> {
+pub fn uninit_OutboundQueueInsert(message_id: &[u8; 32]) -> SyscallResult<()> {
     let err: SysErr = SysErr(
         syscall_wrapper(
             SyscallNo::kOutboundQueueInsert.0 as SyscallWord,
-            message.as_ptr() as SyscallWord,
-            message.len() as SyscallWord,
+            message_id as *const _ as SyscallWord,
+            0,
             0,
             0,
             0,
@@ -4418,14 +4418,14 @@ pub fn uninit_OutboundQueueInsert(message: &[u8]) -> SyscallResult<()> {
 }
 ///<div class="warning"><strong>Experimental syscall.</strong> <code>OutboundQueueInsert</code> is outside the syscall API's compatibility contract: it may change or be removed in any release, and a chain may refuse to offer it.</div>
 ///
-///Adds a message to the current contract's outbound queue, for consumers that verify this chain as a light client. Not for events: use LogEvent. Discarded if the frame aborts.
+///Adds message_id to the current contract's outbound queue, for consumers that verify this chain as a light client. Not for events: use LogEvent. The block's tree of outbound messages (OutboundHash) gets a leaf of the current contract and message_id. The chain does not interpret message_id. Discarded if the frame aborts.
 ///
 ///Since syscall API 1.4.
 ///
 ///## Arguments
 ///
 ///### Inputs
-///- `message`
+///- `message_id`
 ///
 ///### Outputs
 ///- None
@@ -4435,30 +4435,30 @@ pub fn uninit_OutboundQueueInsert(message: &[u8]) -> SyscallResult<()> {
 ///## Errors
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-///  The message is longer than kMaxOutboundMessageLen, or the current contract has already inserted kConfigParamMaxOutboundQueueBlockEntries messages in this transaction.
+///  The current contract has already inserted kConfigParamMaxOutboundQueueBlockEntries messages in this transaction.
 ///
 #[inline(always)]
-pub fn raw_OutboundQueueInsert(message: &[u8]) -> SyscallResult<()> {
-    uninit_OutboundQueueInsert(message)
+pub fn raw_OutboundQueueInsert(message_id: &[u8; 32]) -> SyscallResult<()> {
+    uninit_OutboundQueueInsert(message_id)
 }
 ///<div class="warning"><strong>Experimental syscall.</strong> <code>OutboundQueueInsert</code> is outside the syscall API's compatibility contract: it may change or be removed in any release, and a chain may refuse to offer it.</div>
 ///
-///Adds a message to the current contract's outbound queue, for consumers that verify this chain as a light client. Not for events: use LogEvent. Discarded if the frame aborts.
+///Adds message_id to the current contract's outbound queue, for consumers that verify this chain as a light client. Not for events: use LogEvent. The block's tree of outbound messages (OutboundHash) gets a leaf of the current contract and message_id. The chain does not interpret message_id. Discarded if the frame aborts.
 ///
 ///Since syscall API 1.4.
 ///
 ///## Arguments
 ///
-///- `message`
+///- `message_id`
 ///
 ///This is a convenience wrapper around [`uninit_OutboundQueueInsert`](uninit_OutboundQueueInsert) that returns the result as `SyscallResult<T>`.
 ///
 ///## Errors
 ///
 ///- **kSyscallErrorCodeInvalidSyscallInput**:
-///  The message is longer than kMaxOutboundMessageLen, or the current contract has already inserted kConfigParamMaxOutboundQueueBlockEntries messages in this transaction.
+///  The current contract has already inserted kConfigParamMaxOutboundQueueBlockEntries messages in this transaction.
 ///
-pub fn OutboundQueueInsert(message: &[u8]) -> SyscallResult<()> {
-    uninit_OutboundQueueInsert(message)?;
+pub fn OutboundQueueInsert(message_id: &[u8; 32]) -> SyscallResult<()> {
+    uninit_OutboundQueueInsert(message_id)?;
     Ok(())
 }

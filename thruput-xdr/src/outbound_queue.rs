@@ -20,54 +20,83 @@ use ::serde::{Deserialize, Serialize};
 // clang-format on
 // Outbound messages: for consumers that verify this chain as a light client.
 // Not the event system (event.x).
-/// Max payload bytes of one outbound message.
-pub const kMaxOutboundMessageLen: u32 = 256;
-
+/// The 32 bytes a contract passes to OutboundQueueInsert to identify one
+/// outbound message. The chain does not interpret them.
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "xdrs", derive(ReadXDR, WriteXDR, ConstXDRSize))]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Default, Copy)]
 #[repr(transparent)]
 #[cfg_attr(feature = "serde", serde(transparent))]
-pub struct OutboundMessagePayload {
-    inner: BytesM<kMaxOutboundMessageLen>,
+pub struct OutboundMessageId {
+    #[cfg_attr(feature = "serde", serde(with = "xdr_common::serde_hex"))]
+    inner: [u8; 32],
 }
 
-impl From<BytesM<kMaxOutboundMessageLen>> for OutboundMessagePayload {
-    fn from(_inner: BytesM<kMaxOutboundMessageLen>) -> Self {
+impl From<[u8; 32]> for OutboundMessageId {
+    fn from(_inner: [u8; 32]) -> Self {
         Self { inner: _inner }
     }
 }
 
-impl OutboundMessagePayload {
-    pub fn into_inner(self) -> BytesM<kMaxOutboundMessageLen> {
+impl OutboundMessageId {
+    pub fn into_inner(self) -> [u8; 32] {
         self.inner
     }
-    pub const fn new(_inner: BytesM<kMaxOutboundMessageLen>) -> Self {
+    pub const fn new(_inner: [u8; 32]) -> Self {
         Self { inner: _inner }
     }
 }
 
-impl Deref for OutboundMessagePayload {
-    type Target = BytesM<kMaxOutboundMessageLen>;
+impl Deref for OutboundMessageId {
+    type Target = [u8; 32];
     fn deref(&self) -> &Self::Target {
         &self.inner
     }
 }
 
-impl DerefMut for OutboundMessagePayload {
+impl DerefMut for OutboundMessageId {
     fn deref_mut(&mut self) -> &mut Self::Target {
         &mut self.inner
     }
 }
 
-/// One outbound message, stored in the block's merkle-patricia trie of
-/// outbound messages. This is the plain trie, not the prefix trie the events
-/// use:
-///
-/// - key: the leading `sender`, `tx_hash` and `nonce` of
-///   XDR(OutboundMessage);
-/// - value: the remainder, XDR of `payload`.
+impl AsRef<[u8]> for OutboundMessageId {
+    fn as_ref(&self) -> &[u8] {
+        self.deref().as_slice()
+    }
+}
+
+impl<'a> From<&'a [u8; 32]> for &'a OutboundMessageId {
+    fn from(arr: &[u8; 32]) -> Self {
+        let ptr = arr as *const [u8; 32] as *const OutboundMessageId;
+        unsafe { &*ptr }
+    }
+}
+
+#[cfg(feature = "xdrs")]
+impl<'r: 'a, 'a> ReadXDR<'r> for &'a OutboundMessageId {
+    fn read_xdr<R: xdrs::Reader<'r>>(r: &mut R) -> xdrs::ReadResult<Self> {
+        let arr: &[u8; 32] = xdrs::read_xdr(r)?;
+        Ok(Self::from(arr))
+    }
+}
+
+#[cfg(feature = "schema")]
+impl schemars::JsonSchema for OutboundMessageId {
+    fn schema_name() -> ::std::borrow::Cow<'static, str> {
+        "OutboundMessageId".into()
+    }
+    fn json_schema(_gen: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!(
+            { "type" : "string", "contentEncoding" : "hex", "contentMediaType" :
+            "application/binary", "minLength" : 64, "maxLength" : 64 }
+        )
+    }
+}
+
+/// One insert into the outbound queue, and one leaf of the block's tree of
+/// outbound messages (see [`OutboundHash`]).
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "xdrs", derive(ReadXDR, WriteXDR, ConstXDRSize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -76,14 +105,16 @@ impl DerefMut for OutboundMessagePayload {
 pub struct OutboundMessage {
     /// The contract that called OutboundQueueInsert.
     pub sender: ContractAddress,
-    /// The transaction that inserted it.
-    pub tx_hash: TransactionHash,
-    /// Its position among that transaction's inserts that commit, from 0.
-    pub nonce: u32,
-    pub payload: OutboundMessagePayload,
+    pub message_id: OutboundMessageId,
 }
 
-/// Root of a block's trie of outbound messages.
+/// Root of a block's Merkle tree of outbound messages. Its leaves are the
+/// block's inserts that commit, sorted by `sender`, then `message_id`, so
+/// their order does not depend on the order in which transactions ran. A
+/// sender that inserts the same `message_id` k times has k adjacent, identical
+/// leaves.
+///
+/// Not specified here: the tree's node and proof format.
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "xdrs", derive(ReadXDR, WriteXDR, ConstXDRSize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
