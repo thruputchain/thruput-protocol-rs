@@ -18,8 +18,17 @@ use xdrs::*;
 use ::serde::{Deserialize, Serialize};
 
 // An XDR-encoded AuthToken, left opaque so the node decodes it under the
-// chain's max_auth_token_depth, as it does a token MintAuthToken mints.
-pub type SerializedAuthToken = BytesM;
+// chain's max_auth_token_depth, as it does a token MintAuthToken mints. A
+// struct rather than a typedef so a vector of them is its own C++ type, which
+// hogd bounds at decode time; the encoding is the same as a bare opaque<>.
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[cfg_attr(feature = "xdrs", derive(ReadXDR, WriteXDR, ConstXDRSize))]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[repr(C)]
+pub struct SerializedAuthToken {
+    pub bytes: BytesM,
+}
 
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[cfg_attr(feature = "xdrs", derive(ReadXDR, WriteXDR, ConstXDRSize))]
