@@ -1,0 +1,32 @@
+# Allowlist for cargo-cooldown-check.
+#
+# Exceptions for specific releases, such as an urgent security fix, go here
+# as [[allow.exact]] entries (crate, version), each with a comment giving the
+# advisory and the date the release clears the cooldown anyway, after which
+# the entry is removed. habitrail keeps the first-party block below.
+
+# Security fix for RUSTSEC-2026-0649 and RUSTSEC-2026-0650 (serde_json
+# RawValue validation skip and stack overflow, fixed in 1.0.157). Remove once
+# past the cooldown (2026-12-15).
+[[allow.exact]]
+crate = "serde_json"
+version = "1.0.157"
+
+# BEGIN first-party crates: written by habitrail from this workspace's
+# Cargo.lock. We publish them, so they skip the cooldown.
+[[allow.package]]
+crate = "thruput-rpc-api"
+minutes = 0
+[[allow.package]]
+crate = "thruput-rpc-driver"
+minutes = 0
+[[allow.package]]
+crate = "thruput-xdr-common"
+minutes = 0
+[[allow.package]]
+crate = "thruput-xdr-derive"
+minutes = 0
+[[allow.package]]
+crate = "thruput-xdrs"
+minutes = 0
+# END first-party crates
