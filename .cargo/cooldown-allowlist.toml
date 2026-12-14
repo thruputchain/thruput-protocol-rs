@@ -5,6 +5,13 @@
 # advisory and the date the release clears the cooldown anyway, after which
 # the entry is removed. habitrail keeps the first-party block below.
 
+# Security fix for RUSTSEC-2026-0649 and RUSTSEC-2026-0650 (serde_json
+# RawValue validation skip and stack overflow, fixed in 1.0.157). Remove once
+# past the cooldown (2026-12-15).
+[[allow.exact]]
+crate = "serde_json"
+version = "1.0.157"
+
 # BEGIN first-party crates: written by habitrail from this workspace's
 # Cargo.lock. We publish them, so they skip the cooldown.
 [[allow.package]]
