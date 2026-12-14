@@ -48,6 +48,7 @@ jobs:
   # and the thruput-xdr-codegen pinned in scripts/xdrc.sh, which generate.sh
   # installs.
   generated:
+    needs: dependency-policy # inspect dependencies before anything builds them
     name: Generated sources
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     permissions:
