@@ -95,6 +95,9 @@ impl SchedGatewaySubmitOutcome {
     // This request definitely did not admit the transaction because an internal
     // dependency failed. An RPC failure instead makes admission indeterminate.
     pub const SchedGatewaySubmitInternalError: Self = Self(3);
+    // This request did not admit the transaction because the sender had
+    // no native tokens for scheduling. Funding the sender can change this.
+    pub const SchedGatewaySubmitUnfunded: Self = Self(4);
 }
 
 impl From<i32> for SchedGatewaySubmitOutcome {
@@ -130,6 +133,9 @@ impl core::fmt::Display for SchedGatewaySubmitOutcome {
             }
             x if x == Self::SchedGatewaySubmitInternalError.0 => {
                 f.write_str("SchedGatewaySubmitOutcome::SchedGatewaySubmitInternalError")
+            }
+            x if x == Self::SchedGatewaySubmitUnfunded.0 => {
+                f.write_str("SchedGatewaySubmitOutcome::SchedGatewaySubmitUnfunded")
             }
             _ => write!(f, "SchedGatewaySubmitOutcome({})", self.0),
         }

@@ -29,6 +29,9 @@ impl DbSchedResult {
     pub const DbSchedResultOK: Self = Self(0);
     pub const DbSchedResultError: Self = Self(1);
     pub const DbSchedResultInvalidParentId: Self = Self(2);
+    // A native-token age lookup found neither an age nor a balance.
+    // A failed read or a balance without an age is DbSchedResultError.
+    pub const DbSchedResultUnfunded: Self = Self(3);
 }
 
 impl From<i32> for DbSchedResult {
@@ -59,6 +62,9 @@ impl core::fmt::Display for DbSchedResult {
             }
             x if x == Self::DbSchedResultInvalidParentId.0 => {
                 f.write_str("DbSchedResult::DbSchedResultInvalidParentId")
+            }
+            x if x == Self::DbSchedResultUnfunded.0 => {
+                f.write_str("DbSchedResult::DbSchedResultUnfunded")
             }
             _ => write!(f, "DbSchedResult({})", self.0),
         }
