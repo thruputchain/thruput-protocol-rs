@@ -4380,7 +4380,7 @@ pub fn GetContractHash(address: Option<&ContractAddress>) -> SyscallResult<SHA25
 }
 ///<div class="warning"><strong>Experimental syscall.</strong> <code>OutboundQueueInsert</code> is outside the syscall API's compatibility contract: it may change or be removed in any release, and a chain may refuse to offer it.</div>
 ///
-///Adds message_id to the current contract's outbound queue, for consumers that verify this chain as a light client. Not for events: use LogEvent. The block's tree of outbound messages (OutboundHash) gets a leaf of the current contract and message_id. The chain does not interpret message_id. Discarded if the frame aborts.
+///Adds message_id to the current contract's outbound queue, for consumers that verify this chain as a light client. Not for events: use LogEvent. The block's trie of outbound messages (OutboundHash) gets a leaf of the current contract and message_id. A block has one leaf per contract and message_id: inserting one the contract has already inserted in this block adds nothing, and still counts toward kConfigParamMaxOutboundQueueBlockEntries. A contract that needs every insert to be seen must make its ids unique. The chain does not interpret message_id. Discarded if the frame aborts.
 ///
 ///Since syscall API 1.4.
 ///
@@ -4418,7 +4418,7 @@ pub fn uninit_OutboundQueueInsert(message_id: &[u8; 32]) -> SyscallResult<()> {
 }
 ///<div class="warning"><strong>Experimental syscall.</strong> <code>OutboundQueueInsert</code> is outside the syscall API's compatibility contract: it may change or be removed in any release, and a chain may refuse to offer it.</div>
 ///
-///Adds message_id to the current contract's outbound queue, for consumers that verify this chain as a light client. Not for events: use LogEvent. The block's tree of outbound messages (OutboundHash) gets a leaf of the current contract and message_id. The chain does not interpret message_id. Discarded if the frame aborts.
+///Adds message_id to the current contract's outbound queue, for consumers that verify this chain as a light client. Not for events: use LogEvent. The block's trie of outbound messages (OutboundHash) gets a leaf of the current contract and message_id. A block has one leaf per contract and message_id: inserting one the contract has already inserted in this block adds nothing, and still counts toward kConfigParamMaxOutboundQueueBlockEntries. A contract that needs every insert to be seen must make its ids unique. The chain does not interpret message_id. Discarded if the frame aborts.
 ///
 ///Since syscall API 1.4.
 ///
@@ -4443,7 +4443,7 @@ pub fn raw_OutboundQueueInsert(message_id: &[u8; 32]) -> SyscallResult<()> {
 }
 ///<div class="warning"><strong>Experimental syscall.</strong> <code>OutboundQueueInsert</code> is outside the syscall API's compatibility contract: it may change or be removed in any release, and a chain may refuse to offer it.</div>
 ///
-///Adds message_id to the current contract's outbound queue, for consumers that verify this chain as a light client. Not for events: use LogEvent. The block's tree of outbound messages (OutboundHash) gets a leaf of the current contract and message_id. The chain does not interpret message_id. Discarded if the frame aborts.
+///Adds message_id to the current contract's outbound queue, for consumers that verify this chain as a light client. Not for events: use LogEvent. The block's trie of outbound messages (OutboundHash) gets a leaf of the current contract and message_id. A block has one leaf per contract and message_id: inserting one the contract has already inserted in this block adds nothing, and still counts toward kConfigParamMaxOutboundQueueBlockEntries. A contract that needs every insert to be seen must make its ids unique. The chain does not interpret message_id. Discarded if the frame aborts.
 ///
 ///Since syscall API 1.4.
 ///

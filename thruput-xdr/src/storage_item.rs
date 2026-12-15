@@ -254,6 +254,7 @@ impl StorageDeltaType {
     pub const kDeltaTypeAuthDataChange: Self = Self(6);
     pub const kDeltaTypeDeployContract: Self = Self(7);
     pub const kDeltaTypeConsumeUniquifier: Self = Self(8);
+    pub const kDeltaTypeOutboundQueueInsert: Self = Self(9);
 }
 
 impl From<i32> for StorageDeltaType {
@@ -300,6 +301,9 @@ impl core::fmt::Display for StorageDeltaType {
             }
             x if x == Self::kDeltaTypeConsumeUniquifier.0 => {
                 f.write_str("StorageDeltaType::kDeltaTypeConsumeUniquifier")
+            }
+            x if x == Self::kDeltaTypeOutboundQueueInsert.0 => {
+                f.write_str("StorageDeltaType::kDeltaTypeOutboundQueueInsert")
             }
             _ => write!(f, "StorageDeltaType({})", self.0),
         }
@@ -348,8 +352,9 @@ pub struct ConsumeUniquifierArgs {
 /// One change (of possibly many) accumulated by a transaction to be applied to the database
 /// if the transaction commits.
 ///
-/// Each operation (other than `kDeltaTypeDelete`) will create an item of one specific type
-/// at the storage key it is applied to.  `kDeltaTypeDelete` will delete the item.
+/// Each operation (other than `kDeltaTypeDelete` and `kDeltaTypeOutboundQueueInsert`) will
+/// create an item of one specific type at the storage key it is applied to.
+/// `kDeltaTypeDelete` will delete the item, and `kDeltaTypeOutboundQueueInsert` stores nothing.
 /// These writes overwrite an existing item at the storage key, if any.
 /// Two deltas conflict with each other if they would create different types of items
 /// at the same storage key (or if one would delete an item that the other would create).
@@ -448,6 +453,23 @@ pub enum StorageDelta {
     kDeltaTypeConsumeUniquifier {
         consume_uniquifier_args: ConsumeUniquifierArgs,
     } = StorageDeltaType::kDeltaTypeConsumeUniquifier.0 as i32,
+    /// Counts the `OutboundQueueInsert` calls a contract made: this many, never 0, in the
+    /// (sub)transaction that carries the delta. Applied at the contract's `OutboundQueue` key.
+    ///
+    /// The database holds the count against the contract's
+    /// `kConfigParamMaxOutboundQueueBlockEntries`. It gets no message ids: every insert
+    /// counts, including one that repeats an id.
+    ///
+    /// Item Type: None. Nothing is stored at the key.
+    ///
+    /// Conflicts:
+    ///   - None with another transaction's inserts. The `ExclusiveLock` flag is not
+    ///     supported at this key.
+    ///   - In a proposal, fails with `CapacityExceeded` if it would take the contract past
+    ///     its limit for the block.
+    kDeltaTypeOutboundQueueInsert {
+        outbound_inserts: u32,
+    } = StorageDeltaType::kDeltaTypeOutboundQueueInsert.0 as i32,
 }
 
 impl StorageDelta {
@@ -475,6 +497,9 @@ impl StorageDelta {
             }
             StorageDelta::kDeltaTypeConsumeUniquifier { .. } => {
                 StorageDeltaType::kDeltaTypeConsumeUniquifier
+            }
+            StorageDelta::kDeltaTypeOutboundQueueInsert { .. } => {
+                StorageDeltaType::kDeltaTypeOutboundQueueInsert
             }
         }
     }
