@@ -1494,6 +1494,12 @@ impl StorageKeyType {
     /// Stores a set of active [`Uniquifier`] objects
     /// to prevent transaction replay attacks.
     pub const ReplayCache: Self = Self(4);
+    /// The address's outbound queue (see [`OutboundHash`]).
+    ///
+    /// Not storage: no item is ever stored here, and nothing can be read from
+    /// it. The key exists so that an insert into the queue is a
+    /// [`StorageDelta`], held and rolled back with the transaction's others.
+    pub const OutboundQueue: Self = Self(5);
 }
 
 impl From<i32> for StorageKeyType {
@@ -1524,6 +1530,9 @@ impl core::fmt::Display for StorageKeyType {
             x if x == Self::AuthData.0 => f.write_str("StorageKeyType::AuthData"),
             x if x == Self::Metadata.0 => f.write_str("StorageKeyType::Metadata"),
             x if x == Self::ReplayCache.0 => f.write_str("StorageKeyType::ReplayCache"),
+            x if x == Self::OutboundQueue.0 => {
+                f.write_str("StorageKeyType::OutboundQueue")
+            }
             _ => write!(f, "StorageKeyType({})", self.0),
         }
     }
@@ -1620,6 +1629,7 @@ pub enum StorageKey {
     AuthData = StorageKeyType::AuthData.0 as i32,
     Metadata = StorageKeyType::Metadata.0 as i32,
     ReplayCache = StorageKeyType::ReplayCache.0 as i32,
+    OutboundQueue = StorageKeyType::OutboundQueue.0 as i32,
 }
 
 impl StorageKey {
@@ -1631,6 +1641,7 @@ impl StorageKey {
             StorageKey::AuthData => StorageKeyType::AuthData,
             StorageKey::Metadata => StorageKeyType::Metadata,
             StorageKey::ReplayCache => StorageKeyType::ReplayCache,
+            StorageKey::OutboundQueue => StorageKeyType::OutboundQueue,
         }
     }
 }
