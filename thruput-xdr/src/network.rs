@@ -19,8 +19,9 @@ use ::serde::{Deserialize, Serialize};
 
 // Definitions for network config parameters
 /// ServerAddress is an IP (or hostname) and port address, separated by a
-/// colon.
-pub type ServerAddress = StringM;
+/// colon. At most 260 bytes: the longest DNS name (254 with a final dot)
+/// and ":65535".
+pub type ServerAddress = StringM<260>;
 
 /// UPID is a globally unique process identifier (function of start time, place
 /// and randomness)
