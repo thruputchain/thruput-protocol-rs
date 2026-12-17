@@ -17,8 +17,7 @@ use xdrs::*;
 use ::serde::{Deserialize, Serialize};
 
 // trees
-pub type DogwoodTreeHash = SHA256Hash;
-
+// A node of a route tree: a validator, and how many children it has there.
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[derive(schemars::JsonSchema)]
@@ -26,10 +25,20 @@ pub type DogwoodTreeHash = SHA256Hash;
 #[repr(C)]
 pub struct DogwoodTreeNode {
     pub node: ValidatorID,
-    pub children: VecM<DogwoodTreeHash>,
+    pub num_children: DogwoodInt32,
 }
 
-pub type DogwoodTreeNodes = VecM<DogwoodTreeNode>;
+// A route tree, as its nodes in pre-order: the root, then the subtree of
+// each of its children in turn, each laid out the same way. The counts give
+// the shape: the tree whose root A has the children B and C, where B has the
+// child D, is [(A, 2), (B, 1), (D, 0), (C, 0)]. A list is a tree only if the
+// root's subtree, read this way, ends exactly at the end of the list. A
+// route's validators are distinct.
+pub type DogwoodTree = VecM<DogwoodTreeNode>;
+
+// The SHA-256 hash of a DogwoodTree's XDR encoding (the length, then the
+// nodes).
+pub type DogwoodTreeHash = SHA256Hash;
 
 // protocol
 pub type DogwoodStreamID = DogwoodInt64;
@@ -46,6 +55,8 @@ pub struct DogwoodStream {
     pub stream_id: DogwoodStreamID,
 }
 
+// A delivery's route: the hash of a tree its sender disseminated earlier in a
+// DogwoodRouting, or the tree itself.
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[derive(schemars::JsonSchema)]
@@ -53,7 +64,7 @@ pub struct DogwoodStream {
 #[repr(C)]
 pub struct DogwoodRoute {
     pub route_hash: Option<DogwoodTreeHash>,
-    pub route_nodes: Option<DogwoodTreeNodes>,
+    pub route_tree: Option<DogwoodTree>,
 }
 
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
@@ -156,7 +167,7 @@ pub struct DogwoodDelivery {
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[repr(C)]
 pub struct DogwoodRouting {
-    pub routes: VecM<DogwoodTreeNodes>,
+    pub routes: VecM<DogwoodTree>,
 }
 
 // signed messages
