@@ -109,6 +109,9 @@ pub struct OutboundMessage {
     pub message_id: OutboundMessageId,
 }
 
+/// A batch of outbound messages.
+pub type OutboundMessageBatch = VecM<OutboundMessage>;
+
 /// Root of the block's Merkle tree of outbound messages: the Merkle Tree Hash
 /// of RFC 6962, section 2.1, with SHA-256.
 ///
