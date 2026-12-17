@@ -52,11 +52,13 @@ mod tests {
                                 return_buffer: BytesM(vec![1]),
                             },
                             events: VecM(vec![]),
+                            outbound_messages: VecM(vec![]),
                         },
                         TransactionViewResult {
                             gas_consumed: 23,
                             output: InvocationFrameOutput::Fault,
                             events: VecM(vec![]),
+                            outbound_messages: VecM(vec![]),
                         },
                     ]),
                 },
