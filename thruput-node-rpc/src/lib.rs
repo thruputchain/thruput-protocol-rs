@@ -14,6 +14,7 @@ use thruput_xdr::exec_result::*;
 use thruput_xdr::genesis::*;
 pub use thruput_xdr::header::*;
 use thruput_xdr::network_config::*;
+use thruput_xdr::outbound_queue::*;
 use thruput_xdr::retrocausal_queue::*;
 use thruput_xdr::storage_cost::*;
 use thruput_xdr::storage_item::*;
