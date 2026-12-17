@@ -81,6 +81,9 @@ pub struct ContractArrayType {
     pub len: u32,
 }
 
+// Represent variable-length byte sequences as Vector(U8, max_len).
+// Encode their contents as packed bytes. Use 0xffffffff for an unbounded
+// sequence. Fixed-length byte sequences use Array(U8, len).
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -124,7 +127,7 @@ impl ContractTypeKind {
     pub const U128: Self = Self(6);
     pub const I128: Self = Self(7);
     pub const String: Self = Self(8);
-    pub const Bytes: Self = Self(9);
+    // 9 is reserved (formerly Bytes). Do not reuse.
     pub const Address: Self = Self(10);
     pub const Option: Self = Self(11);
     pub const Vector: Self = Self(12);
@@ -141,9 +144,9 @@ impl ContractTypeKind {
     // Contract values are exactly 32 bytes, most-significant byte first, in
     // two's-complement representation. Event topics use the same bytes directly.
     pub const I256: Self = Self(19);
-    // A value of the inner type, carried on the wire as its encoding inside
-    // `Bytes`. The bytes hold exactly one value of the inner type and nothing
-    // after it. A caller that does not know the inner type can still pass the
+    // A value of the inner type, encoded as a variable-length byte sequence.
+    // The bytes hold exactly one value of the inner type and nothing after
+    // it. A caller that does not know the inner type can still pass the
     // value on. The inner type reaches no `SignedToken`: a token's handle is
     // not part of its encoding.
     pub const Encoded: Self = Self(20);
@@ -194,8 +197,10 @@ pub enum ContractType {
     I64 = ContractTypeKind::I64.0 as i32,
     U128 = ContractTypeKind::U128.0 as i32,
     I128 = ContractTypeKind::I128.0 as i32,
-    String = ContractTypeKind::String.0 as i32,
-    Bytes = ContractTypeKind::Bytes.0 as i32,
+    // Maximum length of the UTF-8 contents in bytes, excluding the length
+    // prefix and padding. Use 0xffffffff for an unbounded string. Zero
+    // permits only the empty string.
+    String { max_len: u32 } = ContractTypeKind::String.0 as i32,
     Address = ContractTypeKind::Address.0 as i32,
     // , #[cpp(box)]
     Option { option_inner: Box<ContractType> } = ContractTypeKind::Option.0 as i32,
@@ -229,8 +234,7 @@ impl ContractType {
             ContractType::I64 => ContractTypeKind::I64,
             ContractType::U128 => ContractTypeKind::U128,
             ContractType::I128 => ContractTypeKind::I128,
-            ContractType::String => ContractTypeKind::String,
-            ContractType::Bytes => ContractTypeKind::Bytes,
+            ContractType::String { .. } => ContractTypeKind::String,
             ContractType::Address => ContractTypeKind::Address,
             ContractType::Option { .. } => ContractTypeKind::Option,
             ContractType::Vector { .. } => ContractTypeKind::Vector,
