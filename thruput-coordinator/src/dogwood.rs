@@ -17,6 +17,9 @@ use xdrs::*;
 use ::serde::{Deserialize, Serialize};
 
 // trees
+// The most nodes a route tree has.
+pub const kDogwoodMaxRouteNodes: u32 = 1000;
+
 // A node of a route tree: a validator, and how many children it has there.
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
@@ -33,39 +36,16 @@ pub struct DogwoodTreeNode {
 // the shape: the tree whose root A has the children B and C, where B has the
 // child D, is [(A, 2), (B, 1), (D, 0), (C, 0)]. A list is a tree only if the
 // root's subtree, read this way, ends exactly at the end of the list. A
-// route's validators are distinct.
-pub type DogwoodTree = VecM<DogwoodTreeNode>;
+// route's validators are distinct, and its root is the source of the
+// delivery that carries or names it.
+pub type DogwoodTree = VecM<DogwoodTreeNode, kDogwoodMaxRouteNodes>;
 
 // The SHA-256 hash of a DogwoodTree's XDR encoding (the length, then the
 // nodes).
 pub type DogwoodTreeHash = SHA256Hash;
 
 // protocol
-pub type DogwoodStreamID = DogwoodInt64;
-
 pub type DogwoodTransmissionID = DogwoodInt64;
-
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
-#[derive(ReadXDR, WriteXDR, ConstXDRSize)]
-#[derive(schemars::JsonSchema)]
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[repr(C)]
-pub struct DogwoodStream {
-    pub source_id: ValidatorID,
-    pub stream_id: DogwoodStreamID,
-}
-
-// A delivery's route: the hash of a tree its sender disseminated earlier in a
-// DogwoodRouting, or the tree itself.
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
-#[derive(ReadXDR, WriteXDR, ConstXDRSize)]
-#[derive(schemars::JsonSchema)]
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[repr(C)]
-pub struct DogwoodRoute {
-    pub route_hash: Option<DogwoodTreeHash>,
-    pub route_tree: Option<DogwoodTree>,
-}
 
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
@@ -112,6 +92,64 @@ impl core::fmt::Display for DogwoodTransmissionType {
     }
 }
 
+// A delivery's route, by what its transmission carries. A payload travels
+// along a tree its source disseminated earlier in a DogwoodRouting, named by
+// hash; a DogwoodRouting carries its own tree.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(ReadXDR, WriteXDR, ConstXDRSize)]
+#[xdr(discriminant = "DogwoodTransmissionType")]
+#[derive(schemars::JsonSchema)]
+#[repr(i32)]
+#[non_exhaustive]
+pub enum DogwoodRoute {
+    DogwoodTransmissionPayload {
+        route_hash: DogwoodTreeHash,
+    } = DogwoodTransmissionType::DogwoodTransmissionPayload.0 as i32,
+    DogwoodTransmissionRoute {
+        route_tree: DogwoodTree,
+    } = DogwoodTransmissionType::DogwoodTransmissionRoute.0 as i32,
+}
+
+impl DogwoodRoute {
+    #[allow(clippy::match_single_binding)]
+    pub fn r#type(&self) -> DogwoodTransmissionType {
+        match self {
+            DogwoodRoute::DogwoodTransmissionPayload { .. } => {
+                DogwoodTransmissionType::DogwoodTransmissionPayload
+            }
+            DogwoodRoute::DogwoodTransmissionRoute { .. } => {
+                DogwoodTransmissionType::DogwoodTransmissionRoute
+            }
+        }
+    }
+}
+
+// The largest payload a transmission carries.
+pub const kDogwoodMaxPayloadBytes: u32 = 1000000000;
+
+// The largest chunk: the largest maximum in the regime table below.
+pub const kDogwoodMaxChunkBytes: u32 = 500000;
+
+// A transmission of num_payload_bytes bytes, at least 1 and at most
+// kDogwoodMaxPayloadBytes, from a delivery's source, which numbers its own
+// transmissions, coded under the regime its other fields state. A receiver
+// requires the regime the table below gives for num_payload_bytes, so that a
+// sender and a receiver on different regimes find out at the first chunk:
+//
+//   num_payload_bytes   payload sheaves   parity sheaves   max chunk bytes
+//   < 100,000           1                 2                34,000
+//   < 1,000,000         5                 2                100,000
+//   < 10,000,000        5                 2                250,000
+//   otherwise           5                 2                500,000
+//
+// Each payload sheaf holds the next ceil(num_payload_bytes /
+// num_payload_sheaves) bytes of the payload (the last sheaves may hold
+// fewer, or none), cut into ceil(that / max_bytes_per_chunk) chunks of equal
+// size; a chunk the payload does not fill is padded with zeros. Reed-Solomon
+// coding across the sheaves gives the parity sheaves, which follow the
+// payload sheaves in sheaf_index. Every chunk of a transmission has the same
+// size.
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[derive(schemars::JsonSchema)]
@@ -119,7 +157,6 @@ impl core::fmt::Display for DogwoodTransmissionType {
 #[repr(C)]
 pub struct DogwoodTransmission {
     pub transmission_id: DogwoodTransmissionID,
-    pub r#type: DogwoodTransmissionType,
     pub num_payload_bytes: DogwoodInt64,
     pub num_payload_sheaves: DogwoodInt32,
     pub num_parity_sheaves: DogwoodInt32,
@@ -136,7 +173,7 @@ pub struct DogwoodTransmission {
 pub struct DogwoodChunk {
     pub sheaf_index: DogwoodInt32,
     pub chunk_index: DogwoodInt32,
-    pub chunk: BytesM,
+    pub chunk: BytesM<kDogwoodMaxChunkBytes>,
 }
 
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
@@ -150,13 +187,14 @@ pub struct DogwoodPackage {
 }
 
 // messages
+// A chunk of one of source_id's transmissions, on its way along route.
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[derive(schemars::JsonSchema)]
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[repr(C)]
 pub struct DogwoodDelivery {
-    pub stream: DogwoodStream,
+    pub source_id: ValidatorID,
     pub route: DogwoodRoute,
     pub pkg: DogwoodPackage,
 }
@@ -171,6 +209,9 @@ pub struct DogwoodRouting {
 }
 
 // signed messages
+// A delivery, signed by its source. A receiver checks that the source is in
+// its relevant set and that the signature verifies before it does anything
+// else with the delivery.
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[derive(schemars::JsonSchema)]
