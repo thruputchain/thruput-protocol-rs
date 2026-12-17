@@ -42,6 +42,7 @@ use thruput_xdr::exec_result::ExecResult;
 use thruput_xdr::genesis::GenesisConfiguration;
 use thruput_xdr::header::ProposalContext;
 use thruput_xdr::network::ProtocolCommit;
+use thruput_xdr::outbound_queue::OutboundMessageBatch;
 use thruput_xdr::transaction::{
     OptSignedTransactionBatch, ProposedTransaction, ProposedTransactionBatch,
     SignedTransaction, SignedTransactionBatch, TransactionHash,
@@ -353,8 +354,10 @@ pub mod event_executor {
         arg1: &(impl EncodesAs<TransactionID> + ?Sized),
         arg2: &(impl EncodesAs<TxEventLog> + ?Sized),
         arg3: &(impl EncodesAs<ProposedTransaction> + ?Sized),
+        arg4: &(impl EncodesAs<OutboundMessageBatch> + ?Sized),
     ) -> Result<RPCError, RpcError> {
-        c.eventexecutor_emit_event(arg0, arg1, arg2, arg3).await
+        c.eventexecutor_emit_event(arg0, arg1, arg2, arg3, arg4)
+            .await
     }
 
     pub async fn trait_eventexecutor_null<T: EventExecutor_EventExecutor1>(
@@ -395,8 +398,10 @@ pub mod event_executor {
         arg1: TransactionID,
         arg2: TxEventLog,
         arg3: ProposedTransaction,
+        arg4: OutboundMessageBatch,
     ) -> Result<impl EncodesAs<RPCError>, ProgramError> {
-        t.eventexecutor_emit_event(arg0, arg1, arg2, arg3).await
+        t.eventexecutor_emit_event(arg0, arg1, arg2, arg3, arg4)
+            .await
     }
 }
 
