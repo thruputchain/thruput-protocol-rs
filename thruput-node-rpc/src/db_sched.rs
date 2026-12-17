@@ -29,8 +29,9 @@ impl DbSchedResult {
     pub const DbSchedResultOK: Self = Self(0);
     pub const DbSchedResultError: Self = Self(1);
     pub const DbSchedResultInvalidParentId: Self = Self(2);
-    // A native-token age lookup found neither an age nor a balance.
-    // A failed read or a balance without an age is DbSchedResultError.
+    // No native-token age exists. The database creates the age with the
+    // first balance, so a missing age means the sender is unfunded.
+    // Read and decode failures return DbSchedResultError.
     pub const DbSchedResultUnfunded: Self = Self(3);
 }
 
