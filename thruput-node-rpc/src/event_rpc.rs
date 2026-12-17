@@ -64,12 +64,18 @@ pub trait EventExecutor_EventExecutor1: Send + Sync {
     // indexer alongside the event log.  In proposal mode the executor assembles
     // it from the SignedTransaction it executed plus the nondeterministic data
     // it produced; in validation mode it is the ProposedTransaction it was given.
+    //
+    // The OutboundMessageBatch is the transaction's outbound messages: one
+    // entry for each OutboundQueueInsert that was not discarded. The event
+    // server collects them for the block's outbound tree, which holds each
+    // message once (see OutboundHash), so the batch may repeat one.
     fn eventexecutor_emit_event(
         &self,
         arg0: BlockID,
         arg1: TransactionID,
         arg2: TxEventLog,
         arg3: ProposedTransaction,
+        arg4: OutboundMessageBatch,
     ) -> impl ::core::future::Future<
         Output = Result<impl xdrs::EncodesAs<RPCError>, ::thruput_rpc_api::ProgramError>,
     > + Send;
@@ -152,13 +158,17 @@ for EventExecutor_EventExecutor1_Dispatcher<__Handler> {
             }
             // eventexecutor_emit_event
             30 => {
-                let args: (BlockID, TransactionID, TxEventLog, ProposedTransaction) = xdrs::txs::decode(
-                        data,
-                    )
+                let args: (
+                    BlockID,
+                    TransactionID,
+                    TxEventLog,
+                    ProposedTransaction,
+                    OutboundMessageBatch,
+                ) = xdrs::txs::decode(data)
                     .map_err(|_| ::thruput_rpc_api::RpcError::GarbageArguments)?;
                 let res = self
                     .inner
-                    .eventexecutor_emit_event(args.0, args.1, args.2, args.3)
+                    .eventexecutor_emit_event(args.0, args.1, args.2, args.3, args.4)
                     .await
                     .map_err(|_| ::thruput_rpc_api::RpcError::SystemError)?;
                 xdrs::txs::encode(&res)
@@ -323,13 +333,14 @@ impl EventExecutor_EventExecutor1_Client {
         arg1: &(impl xdrs::EncodesAs<TransactionID> + ?Sized),
         arg2: &(impl xdrs::EncodesAs<TxEventLog> + ?Sized),
         arg3: &(impl xdrs::EncodesAs<ProposedTransaction> + ?Sized),
+        arg4: &(impl xdrs::EncodesAs<OutboundMessageBatch> + ?Sized),
     ) -> Result<RPCError, ::thruput_rpc_api::RpcError> {
         let mut call = self.handle.call_buf();
         call.append_with(|buf| {
                 let mut w = xdrs::txs::buf_writer::BufWriter::from(
                     ::core::mem::take(buf),
                 );
-                let r = xdrs::write_xdr(&(arg0, arg1, arg2, arg3), &mut w);
+                let r = xdrs::write_xdr(&(arg0, arg1, arg2, arg3, arg4), &mut w);
                 *buf = w.into();
                 r
             })
@@ -359,6 +370,19 @@ for EventExecutor_EventExecutor1_Client {
     }
 }
 
+/// The roots the event server computes when a block closes.
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(ReadXDR, WriteXDR, ConstXDRSize)]
+#[derive(schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[repr(C)]
+pub struct EventBlockRoots {
+    /// Root of the block's events trie: `ProposalHeader::events_hash`.
+    pub events_hash: EventsHash,
+    /// Root of the block's outbound tree: `ProposalHeader::outbound_hash`.
+    pub outbound_hash: OutboundHash,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
@@ -367,7 +391,7 @@ for EventExecutor_EventExecutor1_Client {
 #[repr(i32)]
 #[non_exhaustive]
 pub enum EventBlockResult {
-    kRPCNone { root_hash: SHA256Hash } = RPCError::kRPCNone.0 as i32,
+    kRPCNone { roots: EventBlockRoots } = RPCError::kRPCNone.0 as i32,
     #[xdr(default_variant)]
     Default {
         error: RPCError,
