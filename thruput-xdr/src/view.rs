@@ -60,6 +60,10 @@ pub struct TransactionViewResult {
     pub output: InvocationFrameOutput,
     pub gas_consumed: GasAmount,
     pub events: VecM<TxEmittedEvent>,
+    // One entry for each OutboundQueueInsert the invocation made that was not
+    // discarded, as the event server receives them for a transaction. A view
+    // commits nothing, so these are only what the invocation would send.
+    pub outbound_messages: VecM<OutboundMessage>,
 }
 
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]

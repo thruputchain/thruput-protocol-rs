@@ -1137,9 +1137,13 @@ pub struct IndexerOutboxOrigin {
 }
 
 /// Canonical committed-block payload returned to the indexer. The durable
-/// outbox record stores only `format_version` and `consensus_value`; the two
-/// batches live in the block's content-addressed events file, named by
-/// `consensus_value.proposal_header.events_hash`, and are reassembled on load.
+/// outbox record stores only `format_version` and `consensus_value`. The
+/// batches are reassembled on load from two content-addressed files:
+///
+/// - `event_logs` and `tx_bodies` from the block's events file, named by
+///   `consensus_value.proposal_header.events_hash`;
+/// - `outbound_messages` from the block's outbound file, named by
+///   `consensus_value.proposal_header.outbound_hash`.
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[derive(schemars::JsonSchema)]
@@ -1159,6 +1163,13 @@ pub struct IndexerCommittedBlockPayload {
     // anything that validates against the header.
     pub event_logs: TxEventLogBatch,
     pub tx_bodies: ProposedTransactionBatch,
+    // The leaves of the block's outbound tree, in tree order: each message
+    // once, ascending. Entry i is leaf i, so the batch alone gives the audit
+    // path that proves any of the block's messages against
+    // consensus_value.proposal_header.outbound_hash, which is recomputed
+    // whenever the payload is loaded from disk. What a message means is for its
+    // sender to say, usually in event_logs.
+    pub outbound_messages: OutboundMessageBatch,
 }
 
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
