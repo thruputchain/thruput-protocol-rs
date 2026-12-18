@@ -212,6 +212,7 @@ pub struct DogwoodRouting {
 // A delivery, signed by its source. A receiver checks that the source is in
 // its relevant set and that the signature verifies before it does anything
 // else with the delivery.
+// #[rust(untrusted)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[derive(schemars::JsonSchema)]

@@ -47,6 +47,7 @@ pub struct CatchupBlocksRequest {
     pub spans: VecM<CatchupSpan>,
 }
 
+// #[rust(untrusted)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[derive(schemars::JsonSchema)]
@@ -68,6 +69,7 @@ pub struct CatchupBlocksResult {
     pub blocks: VecM<CatchupBlock>,
 }
 
+// #[rust(untrusted)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[derive(schemars::JsonSchema)]

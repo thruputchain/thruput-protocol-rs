@@ -83,6 +83,7 @@ pub enum MultiplexMessage {
     MultiplexMessageConsensusBasis {
         basis: ConsensusBasis,
     } = MultiplexMessageType::MultiplexMessageConsensusBasis.0 as i32,
+    // #[rust(untrusted)]
     MultiplexMessageEnvelope {
         envelope: BristleconeEnvelope,
     } = MultiplexMessageType::MultiplexMessageEnvelope.0 as i32,

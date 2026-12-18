@@ -7,4 +7,4 @@ use crate::network::ProtocolCommit;
 /// Typed as [ProtocolCommit] rather than a string: the bytes are printable
 /// ASCII, but their width is part of the protocol, and the byte-string literal
 /// below fails to compile if it no longer fills the array.
-pub const PROTOCOL_VERSION: ProtocolCommit = *b"hogp/1fe8cb5bd2c8bd8";
+pub const PROTOCOL_VERSION: ProtocolCommit = *b"hogp/33d0f960c77fd3b";

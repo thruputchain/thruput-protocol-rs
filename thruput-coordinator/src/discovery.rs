@@ -26,6 +26,7 @@ pub struct BristleconeQuorumSetSnapshot {
     pub quorum_set: BristleconeQuorumSet,
 }
 
+// #[rust(untrusted)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[derive(schemars::JsonSchema)]
@@ -47,6 +48,7 @@ pub struct BristleconeValidatorInfoSnapshot {
     pub validator: ValidatorPublicInfo,
 }
 
+// #[rust(untrusted)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[derive(schemars::JsonSchema)]
@@ -64,7 +66,9 @@ pub struct BristleconeSignedValidatorInfoSnapshot {
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[repr(C)]
 pub struct BristleconeKnownQuorumSets {
+    // #[rust(untrusted)]
     pub quorum_set_snapshots: VecM<BristleconeSignedQuorumSetSnapshot>,
+    // #[rust(untrusted)]
     pub validator_snapshots: VecM<BristleconeSignedValidatorInfoSnapshot>,
 }
 

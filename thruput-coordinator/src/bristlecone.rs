@@ -237,6 +237,7 @@ pub struct BristleconeNote {
     pub content: BristleconeContent,
 }
 
+// #[rust(untrusted)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[derive(schemars::JsonSchema)]
@@ -248,6 +249,7 @@ pub struct BristleconeEnvelope {
     pub signature: Signature,
 }
 
+// #[rust(untrusted)]
 pub type BristleconeEnvelopes = VecM<BristleconeEnvelope>;
 
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
