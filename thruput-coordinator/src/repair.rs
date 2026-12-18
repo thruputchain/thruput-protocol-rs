@@ -28,6 +28,7 @@ pub struct MissingTxs {
     pub consensus_value: ConsensusValue,
 }
 
+// #[rust(untrusted)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[derive(schemars::JsonSchema)]
@@ -48,6 +49,7 @@ pub struct RepairedTxs {
     pub txs: VecM<SignedTransaction>,
 }
 
+// #[rust(untrusted)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[derive(schemars::JsonSchema)]
@@ -69,6 +71,7 @@ pub struct MissingProposal {
     pub value_hash: ConsensusValueHash,
 }
 
+// #[rust(untrusted)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[derive(schemars::JsonSchema)]
@@ -89,6 +92,7 @@ pub struct RepairedProposal {
     pub basis: Option<ConsensusBasis>,
 }
 
+// #[rust(untrusted)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[derive(schemars::JsonSchema)]
@@ -109,6 +113,7 @@ pub struct MissingSlot {
     pub slot: u64,
 }
 
+// #[rust(untrusted)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[derive(schemars::JsonSchema)]
@@ -131,6 +136,7 @@ pub struct RepairedSlot {
     pub slot_messages: VecM<SlotMessage>,
 }
 
+// #[rust(untrusted)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[derive(schemars::JsonSchema)]
@@ -151,6 +157,7 @@ pub struct MissingBlocks {
     pub spans: VecM<CatchupSpan>,
 }
 
+// #[rust(untrusted)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[derive(schemars::JsonSchema)]
@@ -171,6 +178,7 @@ pub struct RepairedBlocks {
     pub blocks: VecM<CatchupBlock>,
 }
 
+// #[rust(untrusted)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[derive(schemars::JsonSchema)]
