@@ -9,7 +9,7 @@
 # version in Cargo.toml: the generated code is written against the xdrs API
 # of the same release.
 
-XDRC_VERSION=0.19.2
+XDRC_VERSION=0.19.3
 
 # Prints the path to the pinned compiler, installing it on first use into a
 # cache keyed by the version.
