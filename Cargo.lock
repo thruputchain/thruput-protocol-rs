@@ -314,7 +314,7 @@ dependencies = [
 
 [[package]]
 name = "rpcthroughput_server"
-version = "0.80.0"
+version = "0.81.0"
 dependencies = [
  "thruput-rpc",
  "thruput-rpc-driver",
@@ -497,7 +497,7 @@ dependencies = [
 
 [[package]]
 name = "thruput-api-pins"
-version = "0.80.0"
+version = "0.81.0"
 dependencies = [
  "thruput-coordinator",
  "thruput-db-gateway",
@@ -515,7 +515,7 @@ dependencies = [
 
 [[package]]
 name = "thruput-coordinator"
-version = "0.80.0"
+version = "0.81.0"
 dependencies = [
  "async-trait",
  "schemars",
@@ -530,7 +530,7 @@ dependencies = [
 
 [[package]]
 name = "thruput-db-gateway"
-version = "0.80.0"
+version = "0.81.0"
 dependencies = [
  "async-trait",
  "schemars",
@@ -543,7 +543,7 @@ dependencies = [
 
 [[package]]
 name = "thruput-indexer"
-version = "0.80.0"
+version = "0.81.0"
 dependencies = [
  "async-trait",
  "schemars",
@@ -557,7 +557,7 @@ dependencies = [
 
 [[package]]
 name = "thruput-node-rpc"
-version = "0.80.0"
+version = "0.81.0"
 dependencies = [
  "async-trait",
  "schemars",
@@ -573,7 +573,7 @@ dependencies = [
 
 [[package]]
 name = "thruput-node-types"
-version = "0.80.0"
+version = "0.81.0"
 dependencies = [
  "schemars",
  "serde",
@@ -585,7 +585,7 @@ dependencies = [
 
 [[package]]
 name = "thruput-operator"
-version = "0.80.0"
+version = "0.81.0"
 dependencies = [
  "async-trait",
  "schemars",
@@ -598,7 +598,7 @@ dependencies = [
 
 [[package]]
 name = "thruput-rpc"
-version = "0.80.0"
+version = "0.81.0"
 dependencies = [
  "async-trait",
  "serde",
@@ -637,7 +637,7 @@ dependencies = [
 
 [[package]]
 name = "thruput-scp"
-version = "0.80.0"
+version = "0.81.0"
 dependencies = [
  "async-trait",
  "schemars",
@@ -649,7 +649,7 @@ dependencies = [
 
 [[package]]
 name = "thruput-spec"
-version = "0.80.0"
+version = "0.81.0"
 dependencies = [
  "schemars",
  "serde",
@@ -659,11 +659,11 @@ dependencies = [
 
 [[package]]
 name = "thruput-syscall"
-version = "0.80.0"
+version = "0.81.0"
 
 [[package]]
 name = "thruput-trace"
-version = "0.80.0"
+version = "0.81.0"
 dependencies = [
  "schemars",
  "serde",
@@ -673,7 +673,7 @@ dependencies = [
 
 [[package]]
 name = "thruput-view"
-version = "0.80.0"
+version = "0.81.0"
 dependencies = [
  "async-trait",
  "schemars",
@@ -688,7 +688,7 @@ dependencies = [
 
 [[package]]
 name = "thruput-xdr"
-version = "0.80.0"
+version = "0.81.0"
 dependencies = [
  "bs58",
  "schemars",
@@ -702,9 +702,9 @@ dependencies = [
 
 [[package]]
 name = "thruput-xdr-common"
-version = "0.19.2"
+version = "0.19.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ab457e5c8216a79e6782cfd09de76a44a8f2ea05608a11a156317ddd2ddcb365"
+checksum = "77d47b6217c14a38aed2ab7632ad8ab5c607b81cef794ed112f71417615c8ff5"
 dependencies = [
  "escape-bytes",
  "schemars",
@@ -713,9 +713,9 @@ dependencies = [
 
 [[package]]
 name = "thruput-xdr-derive"
-version = "0.19.2"
+version = "0.19.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3c83d054f8e180d8e2e3dbbf13e92a0a5f5b6607bb0bf0250c9ef286e6796bde"
+checksum = "b6c3e61ad975385455fbb133752c851d9bd9e97c02c719c1e1868345112aaab6"
 dependencies = [
  "darling",
  "proc-macro2",
@@ -725,7 +725,7 @@ dependencies = [
 
 [[package]]
 name = "thruput-xdr-syscall-gen"
-version = "0.80.0"
+version = "0.81.0"
 dependencies = [
  "prettyplease",
  "proc-macro2",
@@ -738,17 +738,19 @@ dependencies = [
 
 [[package]]
 name = "thruput-xdr-syscall-tests"
-version = "0.80.0"
+version = "0.81.0"
 dependencies = [
  "thruput-xdr",
 ]
 
 [[package]]
 name = "thruput-xdrs"
-version = "0.19.2"
+version = "0.19.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9e3f30c70580eb323d243743835f4f4eb415d9c61272c47a26ed1a8832a276c3"
+checksum = "efb2a5d9062ca9220a3cc840f8ceb1dbbb7b04edd01db852a5c54fb8f39f8e5a"
 dependencies = [
+ "schemars",
+ "serde",
  "thruput-xdr-common",
  "thruput-xdr-derive",
 ]

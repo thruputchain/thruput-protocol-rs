@@ -53,7 +53,7 @@ pub mod catchup {
     pub async fn client_catchup_solicit(
         c: &S,
         arg0: &(impl EncodesAs<SignedCatchupBlocksRequest> + ?Sized),
-    ) -> Result<SignedCatchupBlocksResult, RpcError> {
+    ) -> Result<xdrs::Untrusted<SignedCatchupBlocksResult>, RpcError> {
         c.catchup_solicit(arg0).await
     }
 
@@ -64,7 +64,7 @@ pub mod catchup {
     }
     pub async fn trait_catchup_solicit<T: Catchup_Catchup1>(
         t: &T,
-        arg0: SignedCatchupBlocksRequest,
+        arg0: xdrs::Untrusted<SignedCatchupBlocksRequest>,
     ) -> Result<impl EncodesAs<SignedCatchupBlocksResult>, ProgramError> {
         t.catchup_solicit(arg0).await
     }
@@ -109,25 +109,25 @@ pub mod repair {
     }
     pub async fn trait_repair_missing_txs<T: Repair_Repair2>(
         t: &T,
-        arg0: SignedMissingTxs,
+        arg0: xdrs::Untrusted<SignedMissingTxs>,
     ) -> Result<impl EncodesAs<RepairedTxs>, ProgramError> {
         t.repair_missing_txs(arg0).await
     }
     pub async fn trait_repair_missing_proposal<T: Repair_Repair2>(
         t: &T,
-        arg0: SignedMissingProposal,
+        arg0: xdrs::Untrusted<SignedMissingProposal>,
     ) -> Result<impl EncodesAs<RepairedProposal>, ProgramError> {
         t.repair_missing_proposal(arg0).await
     }
     pub async fn trait_repair_missing_slot<T: Repair_Repair2>(
         t: &T,
-        arg0: SignedMissingSlot,
+        arg0: xdrs::Untrusted<SignedMissingSlot>,
     ) -> Result<impl EncodesAs<RepairedSlot>, ProgramError> {
         t.repair_missing_slot(arg0).await
     }
     pub async fn trait_repair_missing_blocks<T: Repair_Repair2>(
         t: &T,
-        arg0: SignedMissingBlocks,
+        arg0: xdrs::Untrusted<SignedMissingBlocks>,
     ) -> Result<impl EncodesAs<RepairedBlocks>, ProgramError> {
         t.repair_missing_blocks(arg0).await
     }
@@ -193,7 +193,7 @@ pub mod dogwood {
     }
     pub async fn trait_dogwood_deliver<T: Dogwood_Dogwood1>(
         t: &T,
-        arg0: DogwoodDeliveryEnvelope,
+        arg0: xdrs::Untrusted<DogwoodDeliveryEnvelope>,
     ) -> Result<impl EncodesAs<()>, ProgramError> {
         t.dogwood_deliver(arg0).await
     }
