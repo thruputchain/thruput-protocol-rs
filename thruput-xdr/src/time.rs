@@ -517,6 +517,44 @@ impl BlockHeight {
         self.into_inner().checked_sub(blocks).map(BlockHeight::new)
     }
 
+    /// The height after this one.
+    ///
+    /// For a height of one's own chain, which never reaches [`MAX`](Self::MAX):
+    /// panics there. Compare a height someone else chose with
+    /// [`follows`](Self::follows), which cannot fail.
+    pub fn after(self) -> BlockHeight {
+        match self.checked_add(1) {
+            Some(height) => height,
+            None => panic!("no block height follows the highest"),
+        }
+    }
+
+    /// The height before this one. Panics at the lowest height; see
+    /// [`after`](Self::after).
+    pub fn before(self) -> BlockHeight {
+        match self.checked_sub(1) {
+            Some(height) => height,
+            None => panic!("no block height precedes the lowest"),
+        }
+    }
+
+    /// Whether this is the height right after `parent`. Never panics.
+    pub fn follows(self, parent: BlockHeight) -> bool {
+        parent.checked_add(1) == Some(self)
+    }
+
+    /// The heights from this one up to, not including, `end`, in order: none
+    /// if `end` is not above this height. Never panics.
+    pub fn until(self, end: BlockHeight) -> impl Iterator<Item = BlockHeight> {
+        (self.into_inner()..end.into_inner()).map(BlockHeight::new)
+    }
+
+    /// The height as an unsigned number, or `None` for a negative height,
+    /// which no block has.
+    pub fn to_u64(self) -> Option<u64> {
+        u64::try_from(self.into_inner()).ok()
+    }
+
     /// The blocks from `earlier` to `self`: negative if `earlier` is in fact
     /// later.
     ///
@@ -1044,6 +1082,59 @@ mod tests {
         assert_eq!(&earlier - &later, -150);
         assert_eq!(earlier.checked_blocks_since(later), Some(-150));
         assert_eq!(height(i64::MAX).checked_blocks_since(height(-1)), None);
+    }
+
+    #[test]
+    fn heights_step_to_their_neighbours() {
+        assert_eq!(height(6).after(), height(7));
+        assert_eq!(height(6).before(), height(5));
+        assert_eq!(height(i64::MAX - 1).after(), BlockHeight::MAX);
+    }
+
+    #[test]
+    #[should_panic(expected = "no block height follows the highest")]
+    fn the_highest_height_has_none_after_it() {
+        let _ = BlockHeight::MAX.after();
+    }
+
+    #[test]
+    #[should_panic(expected = "no block height precedes the lowest")]
+    fn the_lowest_height_has_none_before_it() {
+        let _ = height(i64::MIN).before();
+    }
+
+    #[test]
+    fn a_height_follows_only_the_one_right_below_it() {
+        assert!(height(6).follows(height(5)));
+        assert!(!height(6).follows(height(6)));
+        assert!(!height(6).follows(height(4)));
+        assert!(!height(5).follows(height(6)));
+        // Nothing follows the highest height, and the lowest follows nothing.
+        assert!(!height(i64::MIN).follows(BlockHeight::MAX));
+    }
+
+    #[test]
+    fn heights_run_up_to_but_not_the_end() {
+        assert!(height(3).until(height(6)).eq([
+            height(3),
+            height(4),
+            height(5)
+        ]));
+        assert_eq!(height(6).until(height(6)).count(), 0);
+        assert_eq!(height(7).until(height(6)).count(), 0);
+        assert!(
+            height(i64::MAX - 1)
+                .until(BlockHeight::MAX)
+                .eq([height(i64::MAX - 1)])
+        );
+    }
+
+    #[test]
+    fn only_a_non_negative_height_is_a_u64() {
+        assert_eq!(BlockHeight::ZERO.to_u64(), Some(0));
+        assert_eq!(height(7).to_u64(), Some(7));
+        assert_eq!(BlockHeight::MAX.to_u64(), Some(i64::MAX as u64));
+        assert_eq!(height(-1).to_u64(), None);
     }
 
     #[test]
