@@ -28,11 +28,13 @@ serde = [
     "dep:serde",
     "xdrs/serde",
     "thruput-xdr/serde",
+    "thruput-trace/serde",
 ]
 
 [dependencies]
 async-trait = "0.1.89"
 thruput-xdr = { workspace = true, features = ["std", "xdrs", "schema"] }
+thruput-trace = { workspace = true, features = ["std", "schema"] }
 xdrs = { workspace = true, features = ["derive", "alloc", "schemars"] }
 xdr-common = { workspace = true }
 thruput-rpc-api = { workspace = true }
