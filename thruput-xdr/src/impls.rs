@@ -148,9 +148,11 @@ macro_rules! base58_debug {
 
 base58_debug!(ContractAddress, SHA256Hash);
 
-// The secret key types also carry `#[rust(no_debug)]`: SecretKey and
-// ValidatorPrivateInfo derive Debug, and a derived impl here would print the
-// private key into any log that formats them.
+// The secret key types also carry `#[rust(no_debug)]`. Redacting them here,
+// at the leaves, covers every type that holds one: SecretKey,
+// ValidatorPrivateInfo and the coordinator's ValidatorConfig derive Debug, and
+// their derived impls print `<redacted>` in place of the key. A derived impl
+// here would print the private key into any log that formats any of them.
 macro_rules! redacted_debug {
     ($($t:ident),+ $(,)?) => {$(
         impl core::fmt::Debug for $t {
