@@ -263,3 +263,15 @@ pub struct BristleconeQuorumSet {
 }
 
 pub type BristleconeOptQuorumSet = Option<BristleconeQuorumSet>;
+
+// An envelope as a validator keeps it in its own consensus snapshot: with
+// the quorum set its vote names by hash. A proposal names none.
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(ReadXDR, WriteXDR, ConstXDRSize)]
+#[derive(schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[repr(C)]
+pub struct BristleconeStoredEnvelope {
+    pub envelope: xdrs::Untrusted<BristleconeEnvelope>,
+    pub quorum_set: BristleconeOptQuorumSet,
+}

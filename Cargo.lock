@@ -680,6 +680,7 @@ dependencies = [
  "serde",
  "serde_json",
  "thruput-rpc-api",
+ "thruput-trace",
  "thruput-xdr",
  "thruput-xdr-common",
  "thruput-xdrs",

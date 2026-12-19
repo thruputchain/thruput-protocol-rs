@@ -1,6 +1,7 @@
 #![allow(non_snake_case)]
 #![allow(unused_imports)]
 
+use thruput_trace::transaction_trace::*;
 use thruput_xdr::auth_claim::*;
 use thruput_xdr::auth_token::*;
 use thruput_xdr::contract::*;
@@ -144,6 +145,7 @@ mod tests {
                 output,
                 gas_consumed: 77,
                 events: VecM(vec![]),
+                trace: None,
             },
         }
     }

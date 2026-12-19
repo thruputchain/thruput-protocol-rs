@@ -34,6 +34,9 @@ pub struct ViewGatewayPayload {
     pub output: InvocationFrameOutput,
     pub gas_consumed: GasAmount,
     pub events: VecM<TxEmittedEvent>,
+    // Full trace of this execution, set only by a local development node. Only
+    // the executor fills it, so its recursion through child_trace is trusted.
+    pub trace: Option<InvocationFrameTrace>,
 }
 
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
