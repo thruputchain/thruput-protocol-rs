@@ -23,7 +23,7 @@ use ::serde::{Deserialize, Serialize};
 #[repr(C)]
 pub struct BristleconeQuorumSetSnapshot {
     pub timestamp: TimePoint,
-    pub quorum_set: BristleconeQuorumSet,
+    pub quorum_set: WireBristleconeQuorumSet,
 }
 
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
