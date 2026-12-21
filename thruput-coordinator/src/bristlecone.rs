@@ -17,6 +17,9 @@ use xdrs::*;
 use ::serde::{Deserialize, Serialize};
 
 // clang-format on
+// The SHA-256 hash of a BristleconeQuorumSet's XDR encoding, which names
+// a quorum set. An inner set is named the same way, by its own encoding:
+// leader election ranks inner sets by that hash.
 pub type BristleconeQuorumSetHash = [u8; 32];
 
 pub type BristleconeCount = u32;
@@ -251,6 +254,11 @@ pub struct BristleconeEnvelope {
 
 pub type BristleconeEnvelopes = VecM<xdrs::Untrusted<BristleconeEnvelope>>;
 
+// A quorum set as it is held, stored and hashed, not as it is sent: a
+// threshold over its parties and inner sets. It is recursive and its lists
+// are unbounded, so peers never send it: a peer sends a
+// WireBristleconeQuorumSet, which a receiver checks and converts to this
+// form, node for node, before it hashes or stores it.
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[derive(schemars::JsonSchema)]
@@ -262,10 +270,53 @@ pub struct BristleconeQuorumSet {
     pub inner_sets: VecM<BristleconeQuorumSet>,
 }
 
+// The most nodes a quorum set has: the set itself and every inner set at
+// any depth.
+pub const kBristleconeMaxQuorumSetNodes: u32 = 100;
+
+// The most parties a quorum set names, over all its nodes.
+pub const kBristleconeMaxQuorumSetParties: u32 = 1000;
+
+// A node of a quorum set as it is sent: a threshold over its parties and
+// inner sets, and how many of each it has.
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(ReadXDR, WriteXDR, ConstXDRSize)]
+#[derive(schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[repr(C)]
+pub struct WireBristleconeQuorumSetNode {
+    pub threshold: BristleconeCount,
+    pub num_parties: BristleconeCount,
+    pub num_inner_sets: BristleconeCount,
+}
+
+// A quorum set as it is sent: its nodes in pre-order (the set, then each of
+// its inner sets in turn, each laid out the same way) and the parties of
+// every node, in the same order. The set whose node A has the party p and
+// the inner sets B and C, where B has the parties q and r and the inner set
+// D with the party s, and C has the party t, has, with each node as
+// (num_parties, num_inner_sets),
+//   nodes:   [A (1, 2), B (2, 1), D (1, 0), C (1, 0)]
+//   parties: [p, q, r, s, t]
+// It is a quorum set only if the root's subtree, read this way, ends
+// exactly at the end of the nodes, and the parties counted are exactly the
+// parties listed. It converts to the BristleconeQuorumSet with the same
+// nodes, parties and order, whose encoding is the one hashed.
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(ReadXDR, WriteXDR, ConstXDRSize)]
+#[derive(schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[repr(C)]
+pub struct WireBristleconeQuorumSet {
+    pub nodes: VecM<WireBristleconeQuorumSetNode, kBristleconeMaxQuorumSetNodes>,
+    pub parties: VecM<ValidatorID, kBristleconeMaxQuorumSetParties>,
+}
+
 pub type BristleconeOptQuorumSet = Option<BristleconeQuorumSet>;
 
 // An envelope as a validator keeps it in its own consensus snapshot: with
-// the quorum set its vote names by hash. A proposal names none.
+// the quorum set its vote names by hash. A proposal names none. Never sent:
+// a validator reads it back only from its own store.
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[derive(schemars::JsonSchema)]
