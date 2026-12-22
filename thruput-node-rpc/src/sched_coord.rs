@@ -242,12 +242,32 @@ impl core::fmt::Display for SchedulerValidationOutcome {
     }
 }
 
+// Execution inputs only. The scheduler checks network_hash and block_height
+// against the parent's network and successor height. At height one both
+// batches have one segment if nonempty, and each transaction has an empty
+// NondeterministicProposalData record.
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(ReadXDR, WriteXDR, ConstXDRSize)]
+#[derive(schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[repr(C)]
+pub struct SchedulerValidationInput {
+    pub network_hash: NetworkHash,
+    pub block_height: BlockHeight,
+    pub context: ProposalContext,
+    pub transactions: ProposalTxs,
+}
+
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[derive(schemars::JsonSchema)]
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[repr(C)]
 pub struct SchedulerValidationBlock {
+    // The scheduler computes the roots and fills in the checked context.
+    // The coordinator compares the complete header before accepting a peer's
+    // proposal, or uses it to construct genesis.
+    pub header: ProposalHeader,
     pub block_id: BlockID,
     pub signed_transactions: ParallelSignedTransactionBatch,
 }
@@ -441,85 +461,6 @@ impl SchedulerGetTipResult {
             }
         }
     }
-}
-
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
-#[derive(ReadXDR, WriteXDR, ConstXDRSize)]
-#[derive(schemars::JsonSchema)]
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[repr(C)]
-pub struct GenesisCeremonyRequest {
-    pub expected_parent_height: BlockHeight,
-    pub expected_parent_value_hash: ConsensusValueHash,
-    pub context: ProposalContext,
-    pub transactions: ParallelSignedTransactionBatch,
-}
-
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
-#[derive(ReadXDR, WriteXDR, ConstXDRSize)]
-#[cfg_attr(feature = "serde", serde(transparent))]
-#[derive(schemars::JsonSchema)]
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(Copy)]
-#[repr(transparent)]
-pub struct GenesisCeremonyOutcome(pub i32);
-
-impl GenesisCeremonyOutcome {
-    pub const GenesisCeremonyCommitted: Self = Self(0);
-    pub const GenesisCeremonyParentMismatch: Self = Self(2);
-    pub const GenesisCeremonyBatchMismatch: Self = Self(3);
-    pub const GenesisCeremonyInvalidTransaction: Self = Self(4);
-    pub const GenesisCeremonyExecutionFailed: Self = Self(5);
-}
-
-impl From<i32> for GenesisCeremonyOutcome {
-    fn from(v: i32) -> Self {
-        Self(v)
-    }
-}
-
-impl xdrs::XDRDiscriminant for GenesisCeremonyOutcome {
-    const ENCODING: xdrs::DiscriminantEncoding = xdrs::DiscriminantEncoding::Signed;
-    fn discriminant(&self) -> i32 {
-        self.0
-    }
-    fn from_discriminant(d: i32) -> Self {
-        Self(d)
-    }
-}
-
-#[cfg(feature = "std")]
-impl core::fmt::Display for GenesisCeremonyOutcome {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        match self.0 {
-            x if x == Self::GenesisCeremonyCommitted.0 => {
-                f.write_str("GenesisCeremonyOutcome::GenesisCeremonyCommitted")
-            }
-            x if x == Self::GenesisCeremonyParentMismatch.0 => {
-                f.write_str("GenesisCeremonyOutcome::GenesisCeremonyParentMismatch")
-            }
-            x if x == Self::GenesisCeremonyBatchMismatch.0 => {
-                f.write_str("GenesisCeremonyOutcome::GenesisCeremonyBatchMismatch")
-            }
-            x if x == Self::GenesisCeremonyInvalidTransaction.0 => {
-                f.write_str("GenesisCeremonyOutcome::GenesisCeremonyInvalidTransaction")
-            }
-            x if x == Self::GenesisCeremonyExecutionFailed.0 => {
-                f.write_str("GenesisCeremonyOutcome::GenesisCeremonyExecutionFailed")
-            }
-            _ => write!(f, "GenesisCeremonyOutcome({})", self.0),
-        }
-    }
-}
-
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
-#[derive(ReadXDR, WriteXDR, ConstXDRSize)]
-#[derive(schemars::JsonSchema)]
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[repr(C)]
-pub struct GenesisCeremonyCommit {
-    pub db_tip: DbTip,
-    pub proposal_txs: ProposalTxs,
 }
 
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
@@ -749,56 +690,13 @@ pub struct SchedulerTransactionOutcome {
 
 pub type SchedulerTransactionOutcomeBatch = VecM<SchedulerTransactionOutcome>;
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
-#[derive(ReadXDR, WriteXDR, ConstXDRSize)]
-#[xdr(discriminant = "GenesisCeremonyOutcome")]
-#[derive(schemars::JsonSchema)]
-#[repr(i32)]
-#[non_exhaustive]
-pub enum GenesisCeremonyResult {
-    GenesisCeremonyCommitted {
-        commit: GenesisCeremonyCommit,
-    } = GenesisCeremonyOutcome::GenesisCeremonyCommitted.0 as i32,
-    #[xdr(default_variant)]
-    Default {
-        outcome: GenesisCeremonyOutcome,
-    } = {
-        const __XDR_CASES: &[i32] = &[
-            GenesisCeremonyOutcome::GenesisCeremonyCommitted.0 as i32,
-        ];
-        let mut tag = i32::MIN;
-        let mut i = 0;
-        while i < __XDR_CASES.len() {
-            if __XDR_CASES[i] == tag {
-                tag += 1;
-                i = 0;
-            } else {
-                i += 1;
-            }
-        }
-        tag
-    },
-}
-
-impl GenesisCeremonyResult {
-    #[allow(clippy::match_single_binding)]
-    pub fn outcome(&self) -> GenesisCeremonyOutcome {
-        match self {
-            GenesisCeremonyResult::GenesisCeremonyCommitted { .. } => {
-                GenesisCeremonyOutcome::GenesisCeremonyCommitted
-            }
-            GenesisCeremonyResult::Default { outcome, .. } => *outcome,
-        }
-    }
-}
-
 // API exposed from the Scheduler for the Coordinator
 /// Each handler replies with anything that encodes like the reply type.
 /// Implementations can be plain `async fn`s returning a concrete reply type
 /// under `#[allow(refining_impl_trait)]`.
 #[allow(non_camel_case_types)]
 pub trait SchedulerCoord_SchedulerCoord1: Send + Sync {
+    // Procedure numbers 5 and 10 are reserved.
     fn schedulercoord_null(
         &self,
     ) -> impl ::core::future::Future<
@@ -831,8 +729,7 @@ pub trait SchedulerCoord_SchedulerCoord1: Send + Sync {
     ) -> impl ::core::future::Future<
         Output = Result<impl xdrs::EncodesAs<()>, ::thruput_rpc_api::ProgramError>,
     > + Send;
-    // schedulercoord_propose asks the scheduler to prepare a proposal (a
-    // block proposal) on top of the given db block.
+    // Select pending transactions and execute them on the given parent.
     fn schedulercoord_propose_block(
         &self,
         arg0: xdrs::Decoded<BlockID>,
@@ -843,18 +740,27 @@ pub trait SchedulerCoord_SchedulerCoord1: Send + Sync {
             ::thruput_rpc_api::ProgramError,
         >,
     > + Send;
-    // schedulercoord_validate asks the scheduler to validate a proposal,
-    // and if successful, return the block ID in the db of the validated
-    // block. BlockID is the block onto which the proposal is done.
+    // Validate the block on the given parent. Transactions in a block are
+    // unordered and may execute concurrently. On success, signed_transactions
+    // contains one transaction per input hash, in the same order as
+    // transactions.signed_hash. The candidate awaits commit or discard.
     fn schedulercoord_validate_block(
         &self,
         arg0: xdrs::Decoded<BlockID>,
-        arg1: xdrs::Decoded<Proposal>,
+        arg1: xdrs::Decoded<SchedulerValidationInput>,
     ) -> impl ::core::future::Future<
         Output = Result<
             impl xdrs::EncodesAs<SchedulerValidationResult>,
             ::thruput_rpc_api::ProgramError,
         >,
+    > + Send;
+    // Release an unwanted validation candidate. A repeated discard or a
+    // discard after a competing commit has already released it is harmless.
+    fn schedulercoord_discard_block(
+        &self,
+        arg0: xdrs::Decoded<BlockID>,
+    ) -> impl ::core::future::Future<
+        Output = Result<impl xdrs::EncodesAs<()>, ::thruput_rpc_api::ProgramError>,
     > + Send;
     // Commit the block with block ID. This block must have been previously
     // proposed or validated by the mempool.
@@ -886,15 +792,6 @@ pub trait SchedulerCoord_SchedulerCoord1: Send + Sync {
     ) -> impl ::core::future::Future<
         Output = Result<
             impl xdrs::EncodesAs<DbSchedResult>,
-            ::thruput_rpc_api::ProgramError,
-        >,
-    > + Send;
-    fn schedulercoord_commit_genesis_ceremony(
-        &self,
-        arg0: xdrs::Decoded<GenesisCeremonyRequest>,
-    ) -> impl ::core::future::Future<
-        Output = Result<
-            impl xdrs::EncodesAs<GenesisCeremonyResult>,
             ::thruput_rpc_api::ProgramError,
         >,
     > + Send;
@@ -1014,14 +911,27 @@ for SchedulerCoord_SchedulerCoord1_Dispatcher<__Handler> {
                     .map_err(|_| ::thruput_rpc_api::RpcError::SystemError)
             }
             // schedulercoord_validate_block
-            5 => {
-                let args: (xdrs::Decoded<BlockID>, xdrs::Decoded<Proposal>) = xdrs::txs::decode(
-                        data,
-                    )
+            11 => {
+                let args: (
+                    xdrs::Decoded<BlockID>,
+                    xdrs::Decoded<SchedulerValidationInput>,
+                ) = xdrs::txs::decode(data)
                     .map_err(|_| ::thruput_rpc_api::RpcError::GarbageArguments)?;
                 let res = self
                     .inner
                     .schedulercoord_validate_block(args.0, args.1)
+                    .await
+                    .map_err(|_| ::thruput_rpc_api::RpcError::SystemError)?;
+                xdrs::txs::encode(&res)
+                    .map_err(|_| ::thruput_rpc_api::RpcError::SystemError)
+            }
+            // schedulercoord_discard_block
+            12 => {
+                let args: (xdrs::Decoded<BlockID>,) = xdrs::txs::decode(data)
+                    .map_err(|_| ::thruput_rpc_api::RpcError::GarbageArguments)?;
+                let res = self
+                    .inner
+                    .schedulercoord_discard_block(args.0)
                     .await
                     .map_err(|_| ::thruput_rpc_api::RpcError::SystemError)?;
                 xdrs::txs::encode(&res)
@@ -1062,20 +972,6 @@ for SchedulerCoord_SchedulerCoord1_Dispatcher<__Handler> {
                 let res = self
                     .inner
                     .schedcoord_load_genesis_configuration(args.0)
-                    .await
-                    .map_err(|_| ::thruput_rpc_api::RpcError::SystemError)?;
-                xdrs::txs::encode(&res)
-                    .map_err(|_| ::thruput_rpc_api::RpcError::SystemError)
-            }
-            // schedulercoord_commit_genesis_ceremony
-            10 => {
-                let args: (xdrs::Decoded<GenesisCeremonyRequest>,) = xdrs::txs::decode(
-                        data,
-                    )
-                    .map_err(|_| ::thruput_rpc_api::RpcError::GarbageArguments)?;
-                let res = self
-                    .inner
-                    .schedulercoord_commit_genesis_ceremony(args.0)
                     .await
                     .map_err(|_| ::thruput_rpc_api::RpcError::SystemError)?;
                 xdrs::txs::encode(&res)
@@ -1295,7 +1191,7 @@ impl SchedulerCoord_SchedulerCoord1_Client {
     pub async fn schedulercoord_validate_block(
         &self,
         arg0: &(impl xdrs::EncodesAs<BlockID> + ?Sized),
-        arg1: &(impl xdrs::EncodesAs<Proposal> + ?Sized),
+        arg1: &(impl xdrs::EncodesAs<SchedulerValidationInput> + ?Sized),
     ) -> Result<xdrs::Decoded<SchedulerValidationResult>, ::thruput_rpc_api::RpcError> {
         let mut call = self.handle.call_buf();
         call.append_with(|buf| {
@@ -1317,7 +1213,43 @@ impl SchedulerCoord_SchedulerCoord1_Client {
             );
             Ok(())
         };
-        unsafe { self.handle.send_call_decoded(Self::prog_vers(), 5, call, &mut decode) }
+        unsafe {
+            self.handle.send_call_decoded(Self::prog_vers(), 11, call, &mut decode)
+        }
+            .await?;
+        out.ok_or(::thruput_rpc_api::RpcError::SystemError)
+    }
+    // SAFETY: the call future is awaited within this method, so it lives in
+    // this method's future along with `out` and `decode`. Once that is
+    // polled it is pinned, so neither can be freed without the call future
+    // being dropped first. Decoding never blocks.
+    pub async fn schedulercoord_discard_block(
+        &self,
+        arg0: &(impl xdrs::EncodesAs<BlockID> + ?Sized),
+    ) -> Result<(), ::thruput_rpc_api::RpcError> {
+        let mut call = self.handle.call_buf();
+        call.append_with(|buf| {
+                let mut w = xdrs::txs::buf_writer::BufWriter::from(
+                    ::core::mem::take(buf),
+                );
+                let r = xdrs::write_xdr(&(arg0), &mut w);
+                *buf = w.into();
+                r
+            })
+            .map_err(|_| ::thruput_rpc_api::RpcError::GarbageArguments)?;
+        let mut out = ::core::option::Option::None;
+        let mut decode = |
+            reply: &[u8],
+        | -> ::core::result::Result<(), ::thruput_rpc_api::RpcError> {
+            out = ::core::option::Option::Some(
+                xdrs::txs::decode(reply)
+                    .map_err(|_| ::thruput_rpc_api::RpcError::SystemError)?,
+            );
+            Ok(())
+        };
+        unsafe {
+            self.handle.send_call_decoded(Self::prog_vers(), 12, call, &mut decode)
+        }
             .await?;
         out.ok_or(::thruput_rpc_api::RpcError::SystemError)
     }
@@ -1414,40 +1346,6 @@ impl SchedulerCoord_SchedulerCoord1_Client {
             Ok(())
         };
         unsafe { self.handle.send_call_decoded(Self::prog_vers(), 8, call, &mut decode) }
-            .await?;
-        out.ok_or(::thruput_rpc_api::RpcError::SystemError)
-    }
-    // SAFETY: the call future is awaited within this method, so it lives in
-    // this method's future along with `out` and `decode`. Once that is
-    // polled it is pinned, so neither can be freed without the call future
-    // being dropped first. Decoding never blocks.
-    pub async fn schedulercoord_commit_genesis_ceremony(
-        &self,
-        arg0: &(impl xdrs::EncodesAs<GenesisCeremonyRequest> + ?Sized),
-    ) -> Result<xdrs::Decoded<GenesisCeremonyResult>, ::thruput_rpc_api::RpcError> {
-        let mut call = self.handle.call_buf();
-        call.append_with(|buf| {
-                let mut w = xdrs::txs::buf_writer::BufWriter::from(
-                    ::core::mem::take(buf),
-                );
-                let r = xdrs::write_xdr(&(arg0), &mut w);
-                *buf = w.into();
-                r
-            })
-            .map_err(|_| ::thruput_rpc_api::RpcError::GarbageArguments)?;
-        let mut out = ::core::option::Option::None;
-        let mut decode = |
-            reply: &[u8],
-        | -> ::core::result::Result<(), ::thruput_rpc_api::RpcError> {
-            out = ::core::option::Option::Some(
-                xdrs::txs::decode(reply)
-                    .map_err(|_| ::thruput_rpc_api::RpcError::SystemError)?,
-            );
-            Ok(())
-        };
-        unsafe {
-            self.handle.send_call_decoded(Self::prog_vers(), 10, call, &mut decode)
-        }
             .await?;
         out.ok_or(::thruput_rpc_api::RpcError::SystemError)
     }

@@ -34,11 +34,12 @@ use ::serde::{Deserialize, Serialize};
 #[repr(C)]
 pub struct ProposalTxs {
     pub ext: ExtensionPoint,
-    /// Signed hashes of the block's transactions, in execution order: the
-    /// exact encodings the block executes.
+    /// Each hash identifies an exact signed transaction encoding. The
+    /// positions of the hashes impose no execution order.
     pub signed_hash: ParallelSignedTransactionHashBatch,
-    /// Nondeterministic choices captured by the proposer, replayed by
-    /// validators so re-execution reproduces the header outputs exactly.
+    /// Each entry records the proposer's nondeterministic choices for the
+    /// transaction at the same position in `signed_hash`. Validators replay
+    /// those choices to reproduce the header outputs exactly.
     pub nondeterministic_data: ParallelNondeterministicProposalDataBatch,
 }
 

@@ -18,12 +18,11 @@ use thruput_node_rpc::{
     EventPrepareResult, EventRegistrationSnapshot, EventSched_EventSched1,
     EventSched_EventSched1_Client, ExecCard, ExecProposeBatchResult,
     ExecProposeResult, ExecValidateBatchResult, ExecutorSched_ExecutorSched1,
-    ExecutorSched_ExecutorSched1_Client, ExpectedDBTip,
-    GenesisCeremonyRequest, GenesisCeremonyResult, IntroAuthResult,
+    ExecutorSched_ExecutorSched1_Client, ExpectedDBTip, IntroAuthResult,
     IntroExecResult, KeyChangeChunk, MempoolAuth_MempoolAuth1,
     MempoolAuth_MempoolAuth1_Client, NativeTokenAgeBatch,
     NativeTokenAgeResults, NativeTokensTransferredChunk,
-    ParallelSignedTransactionBatch, PendingTxCount, Proposal, RPCError,
+    ParallelSignedTransactionBatch, PendingTxCount, RPCError,
     SchedDb_SchedDb1, SchedDb_SchedDb1_Client, SchedEvent_SchedEvent1,
     SchedEvent_SchedEvent1_Client, SchedExec_SchedExec1,
     SchedExec_SchedExec1_Client, SchedGateway_SchedGateway1,
@@ -31,8 +30,8 @@ use thruput_node_rpc::{
     SchedGatewaySubmitOutcomeBatch, SchedulerCommitOutcome,
     SchedulerCoord_SchedulerCoord1, SchedulerCoord_SchedulerCoord1_Client,
     SchedulerGetTipResult, SchedulerProposalResult,
-    SchedulerTransactionOutcomeBatch, SchedulerValidationResult, ShardCard,
-    TransactionID,
+    SchedulerTransactionOutcomeBatch, SchedulerValidationInput,
+    SchedulerValidationResult, ShardCard, TransactionID,
 };
 use thruput_rpc_api::{ProgramError, RpcError};
 
@@ -854,9 +853,15 @@ pub mod scheduler_coord {
     pub async fn client_schedulercoord_validate_block(
         c: &S,
         arg0: &(impl EncodesAs<BlockID> + ?Sized),
-        arg1: &(impl EncodesAs<Proposal> + ?Sized),
+        arg1: &(impl EncodesAs<SchedulerValidationInput> + ?Sized),
     ) -> Result<SchedulerValidationResult, RpcError> {
         c.schedulercoord_validate_block(arg0, arg1).await
+    }
+    pub async fn client_schedulercoord_discard_block(
+        c: &S,
+        arg0: &(impl EncodesAs<BlockID> + ?Sized),
+    ) -> Result<(), RpcError> {
+        c.schedulercoord_discard_block(arg0).await
     }
     pub async fn client_schedulercoord_commit_block(
         c: &S,
@@ -875,12 +880,6 @@ pub mod scheduler_coord {
         arg0: &(impl EncodesAs<GenesisConfiguration> + ?Sized),
     ) -> Result<DbSchedResult, RpcError> {
         c.schedcoord_load_genesis_configuration(arg0).await
-    }
-    pub async fn client_schedulercoord_commit_genesis_ceremony(
-        c: &S,
-        arg0: &(impl EncodesAs<GenesisCeremonyRequest> + ?Sized),
-    ) -> Result<GenesisCeremonyResult, RpcError> {
-        c.schedulercoord_commit_genesis_ceremony(arg0).await
     }
     pub async fn client_schedcoord_lookup_transactions(
         c: &S,
@@ -942,9 +941,17 @@ pub mod scheduler_coord {
     >(
         t: &T,
         arg0: BlockID,
-        arg1: Proposal,
+        arg1: SchedulerValidationInput,
     ) -> Result<impl EncodesAs<SchedulerValidationResult>, ProgramError> {
         t.schedulercoord_validate_block(arg0, arg1).await
+    }
+    pub async fn trait_schedulercoord_discard_block<
+        T: SchedulerCoord_SchedulerCoord1,
+    >(
+        t: &T,
+        arg0: BlockID,
+    ) -> Result<impl EncodesAs<()>, ProgramError> {
+        t.schedulercoord_discard_block(arg0).await
     }
     pub async fn trait_schedulercoord_commit_block<
         T: SchedulerCoord_SchedulerCoord1,
@@ -969,14 +976,6 @@ pub mod scheduler_coord {
         arg0: GenesisConfiguration,
     ) -> Result<impl EncodesAs<DbSchedResult>, ProgramError> {
         t.schedcoord_load_genesis_configuration(arg0).await
-    }
-    pub async fn trait_schedulercoord_commit_genesis_ceremony<
-        T: SchedulerCoord_SchedulerCoord1,
-    >(
-        t: &T,
-        arg0: GenesisCeremonyRequest,
-    ) -> Result<impl EncodesAs<GenesisCeremonyResult>, ProgramError> {
-        t.schedulercoord_commit_genesis_ceremony(arg0).await
     }
     pub async fn trait_schedcoord_lookup_transactions<
         T: SchedulerCoord_SchedulerCoord1,
