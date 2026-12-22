@@ -9,13 +9,13 @@
 use crate::{
     BlockHeight, BristleconeEnvelope, BristleconeSignedQuorumSetSnapshot,
     BristleconeSignedValidatorInfoSnapshot, DogwoodDelivery,
-    DogwoodDeliveryEnvelope, ExtensionPoint, MissingBlocks, MissingProposal,
-    MissingSlot, MissingTxs, Signature, SignedMissingBlocks,
-    SignedMissingProposal, SignedMissingSlot, SignedMissingTxs, TimePoint,
-    ValidatorID, ValidatorPublicKey,
+    DogwoodDeliveryEnvelope, MissingBlocks, MissingProposal, MissingSlot,
+    MissingTxs, Signature, SignedMissingBlocks, SignedMissingProposal,
+    SignedMissingSlot, SignedMissingTxs, TimePoint, ValidatorID,
+    ValidatorPublicKey,
 };
 use sha2::{Digest as _, Sha256};
-use thruput_xdr::preimage::DomainSeparator;
+use thruput_xdr::domain_separator::DOGWOOD_DELIVERY;
 
 /// The ID of the validator whose key is `key`: the SHA-256 hash of the
 /// key's XDR encoding, scheme discriminant included. A key hashes to
@@ -57,12 +57,7 @@ fn verifies_dogwood_delivery(
 /// being taken for one over another object, and since 49 is not a multiple
 /// of 4, the message is never the XDR encoding of anything.
 pub fn dogwood_delivery_message(delivery: &DogwoodDelivery) -> Vec<u8> {
-    let separator = DomainSeparator {
-        ext: ExtensionPoint::_0,
-        domain_separator: xdrs::BytesM(b"DogwoodDelivery".to_vec()),
-    };
-    let mut message = xdrs::cxs::encode(&separator)
-        .expect("a separator within its bounds encodes");
+    let mut message = DOGWOOD_DELIVERY.to_vec();
     message.extend_from_slice(blake3::hash(&encode(delivery)).as_bytes());
     message
 }

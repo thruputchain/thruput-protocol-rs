@@ -24,6 +24,9 @@ pub use protocol_version::PROTOCOL_VERSION;
 #[cfg(feature = "xdrs")]
 mod const_size_guard;
 
+#[cfg(feature = "xdrs")]
+pub mod domain_separator;
+
 pub mod base58;
 pub mod hex;
 use hex::*;
