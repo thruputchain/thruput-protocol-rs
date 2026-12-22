@@ -175,6 +175,18 @@ impl core::fmt::Display for BlockLookupOutcome {
     }
 }
 
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(ReadXDR, WriteXDR, ConstXDRSize)]
+#[derive(schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[repr(C)]
+pub struct IndexedBlock {
+    pub value: ConsensusValue,
+    /// The number of transactions committed at this height: the number of refs
+    /// a complete get_transactions_by_block walk of the height returns.
+    pub transaction_count: u64,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
@@ -183,7 +195,7 @@ impl core::fmt::Display for BlockLookupOutcome {
 #[repr(i32)]
 #[non_exhaustive]
 pub enum BlockLookupResult {
-    BlockFound { value: ConsensusValue } = BlockLookupOutcome::BlockFound.0 as i32,
+    BlockFound { block: IndexedBlock } = BlockLookupOutcome::BlockFound.0 as i32,
     #[xdr(default_variant)]
     Default {
         outcome: BlockLookupOutcome,
@@ -701,9 +713,10 @@ pub trait IndexerBlockExplorer_IndexerBlockExplorer1: Send + Sync {
             ::thruput_rpc_api::ProgramError,
         >,
     > + Send;
-    // The canonical consensus value for a retained, indexed height. Heights
-    // outside ready indexed coverage return BlockNotFound. An index that is
-    // not ready or has an internal failure returns an x23 SYSTEM_ERR, not a miss.
+    // The canonical consensus value and transaction count for a retained,
+    // indexed height. Heights outside ready indexed coverage return
+    // BlockNotFound. An index that is not ready or has an internal failure
+    // returns an x23 SYSTEM_ERR, not a miss.
     fn get_block_by_height(
         &self,
         arg0: xdrs::Decoded<BlockHeight>,
