@@ -2,9 +2,9 @@
 //! ([`xdrs::Validate`]), and what a type shows before it ([`xdrs::Claims`]).
 //!
 //! A check asks the receiver only what it alone knows: the validators it
-//! knows and by which keys ([`KnownValidators`]), and which discovery
-//! snapshots it wants ([`Discovery`]). Everything else, the signatures
-//! included, is checked here.
+//! knows and by which keys ([`KnownValidators`]). Everything else, the
+//! signatures included, is checked here. A receiver decides on a value's
+//! claims whether to check it at all.
 
 use crate::{
     BlockHeight, BristleconeEnvelope, BristleconeSignedQuorumSetSnapshot,
@@ -263,26 +263,18 @@ signed_request! {
     SignedMissingBlocks.missing_blocks,
 }
 
-/// Which discovery snapshots a receiver wants.
-pub trait Discovery {
-    /// Whether it wants a snapshot of `validator` at `timestamp`: one it
-    /// keeps snapshots of, newer than the one it keeps.
-    fn wants(&self, validator: &ValidatorID, timestamp: TimePoint) -> bool;
-}
-
-/// What a discovery snapshot claims: the validator it describes, and when
-/// that validator signed it.
+/// What a discovery snapshot claims: the validator that signed it, which a
+/// valid snapshot also describes, and when it signed it. A receiver decides
+/// on these which snapshots to check.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SnapshotClaims {
-    pub validator: ValidatorID,
+    pub signer: ValidatorID,
     pub timestamp: TimePoint,
 }
 
 /// Why a discovery snapshot was refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SnapshotRefused {
-    /// The receiver does not want it (see [`Discovery::wants`]).
-    Unwanted,
     /// Validator info signed by a validator other than the one it
     /// describes. Any node may relay a snapshot, but only the validator it
     /// describes may sign it.
@@ -294,23 +286,13 @@ pub enum SnapshotRefused {
     BadSignature { signer: ValidatorID },
 }
 
-/// A quorum-set snapshot: the receiver wants it, and the validator it
-/// describes, its signer, signed it.
+/// A quorum-set snapshot: its signer, the validator it describes, signed
+/// it.
 impl xdrs::Validate for BristleconeSignedQuorumSetSnapshot {
-    type Context<'a> = dyn Discovery + 'a;
+    type Context<'a> = ();
     type Error = SnapshotRefused;
 
-    fn validate(
-        &self,
-        discovery: &(dyn Discovery + '_),
-    ) -> Result<(), SnapshotRefused> {
-        let SnapshotClaims {
-            validator,
-            timestamp,
-        } = xdrs::Claims::claims(self);
-        if !discovery.wants(&validator, timestamp) {
-            return Err(SnapshotRefused::Unwanted);
-        }
+    fn validate(&self, (): &()) -> Result<(), SnapshotRefused> {
         if verifies_xdr(
             &self.signer.public_key,
             &self.quorum_set_snapshot,
@@ -318,7 +300,9 @@ impl xdrs::Validate for BristleconeSignedQuorumSetSnapshot {
         ) {
             Ok(())
         } else {
-            Err(SnapshotRefused::BadSignature { signer: validator })
+            Err(SnapshotRefused::BadSignature {
+                signer: validator_id(&self.signer.public_key),
+            })
         }
     }
 }
@@ -328,52 +312,45 @@ impl xdrs::Claims for BristleconeSignedQuorumSetSnapshot {
 
     fn claims(&self) -> SnapshotClaims {
         SnapshotClaims {
-            validator: validator_id(&self.signer.public_key),
+            signer: validator_id(&self.signer.public_key),
             timestamp: self.quorum_set_snapshot.timestamp,
         }
     }
 }
 
-/// A validator-info snapshot: the receiver wants it, and the validator it
-/// describes signed it.
+/// A validator-info snapshot: the validator it describes signed it.
 impl xdrs::Validate for BristleconeSignedValidatorInfoSnapshot {
-    type Context<'a> = dyn Discovery + 'a;
+    type Context<'a> = ();
     type Error = SnapshotRefused;
 
-    fn validate(
-        &self,
-        discovery: &(dyn Discovery + '_),
-    ) -> Result<(), SnapshotRefused> {
-        let SnapshotClaims {
-            validator,
-            timestamp,
-        } = xdrs::Claims::claims(self);
-        if !discovery.wants(&validator, timestamp) {
-            return Err(SnapshotRefused::Unwanted);
-        }
+    fn validate(&self, (): &()) -> Result<(), SnapshotRefused> {
         let signer = &self.signer.public_key;
         if *signer != self.validator_snapshot.validator.public_key {
             return Err(SnapshotRefused::NotSelfSigned {
                 signer: validator_id(signer),
-                validator,
+                validator: validator_id(
+                    &self.validator_snapshot.validator.public_key,
+                ),
             });
         }
         if verifies_xdr(signer, &self.validator_snapshot, &self.signature) {
             Ok(())
         } else {
-            Err(SnapshotRefused::BadSignature { signer: validator })
+            Err(SnapshotRefused::BadSignature {
+                signer: validator_id(signer),
+            })
         }
     }
 }
 
+/// Claims the signer, not the validator the info describes, so that info
+/// signed by another validator cannot stand in for a validator's own.
 impl xdrs::Claims for BristleconeSignedValidatorInfoSnapshot {
     type Claimed<'a> = SnapshotClaims;
 
     fn claims(&self) -> SnapshotClaims {
         SnapshotClaims {
-            validator: validator_id(
-                &self.validator_snapshot.validator.public_key,
-            ),
+            signer: validator_id(&self.signer.public_key),
             timestamp: self.validator_snapshot.timestamp,
         }
     }

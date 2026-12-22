@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use thruput_coordinator::check::{
-    Discovery, KnownValidators, RequestRefused, SignerRefused, SnapshotClaims,
+    KnownValidators, RequestRefused, SignerRefused, SnapshotClaims,
     SnapshotRefused, dogwood_delivery_message, validator_id,
 };
 use thruput_coordinator::{
@@ -87,7 +87,7 @@ fn envelope(signer: &Validator, party: ValidatorID) -> BristleconeEnvelope {
 }
 
 fn refusal<T: xdrs::Validate>(value: T, ctx: &T::Context<'_>) -> T::Error {
-    Untrusted::new(value).validate(ctx).err().unwrap().error
+    Untrusted::new(value).validate(ctx).err().unwrap()
 }
 
 /// An envelope passes when its party is known by a key that hashes to it
@@ -120,20 +120,13 @@ fn an_envelope_is_checked_against_the_validators_the_receiver_knows() {
     );
 }
 
-/// A refused envelope comes back unchecked, and passes once the receiver
-/// knows its party.
+/// An envelope claims its party and slot, which a receiver can log when it
+/// is refused.
 #[test]
-fn a_refused_envelope_passes_once_its_party_is_known() {
-    let v1 = Validator::new(1);
-    let refused = Untrusted::new(envelope(&v1, v1.id()))
-        .validate(&Known::default())
-        .unwrap_err();
-    assert_eq!(
-        xdrs::Claims::claims(
-            &refused.value.validate(&Known::of(&[&v1])).unwrap()
-        ),
-        (v1.id(), 5)
-    );
+fn an_envelope_claims_its_party_and_slot() {
+    let (v1, v2) = (Validator::new(1), Validator::new(2));
+    let forged = Untrusted::new(envelope(&v2, v1.id()));
+    assert_eq!(forged.claims(), (v1.id(), 5));
 }
 
 /// A request naming a negative height is refused before its signature is
@@ -203,19 +196,6 @@ fn a_delivery_is_signed_over_its_message() {
     );
 }
 
-/// Wants snapshots of `validators`, newer than `after`.
-struct Wants {
-    validators: Vec<ValidatorID>,
-    after: u64,
-}
-
-impl Discovery for Wants {
-    fn wants(&self, validator: &ValidatorID, timestamp: TimePoint) -> bool {
-        self.validators.contains(validator)
-            && TimePoint::from_unix_nanos(self.after) < timestamp
-    }
-}
-
 fn qset_snapshot(
     signer: &Validator,
     at: u64,
@@ -250,32 +230,15 @@ fn info_snapshot(
     }
 }
 
-/// A quorum-set snapshot passes when it is wanted and its signer signed it.
+/// A quorum-set snapshot passes when its signer signed it.
 #[test]
-fn a_quorum_set_snapshot_must_be_wanted_and_signed_by_its_signer() {
-    let (v1, v2) = (Validator::new(1), Validator::new(2));
-    let wants = Wants {
-        validators: vec![v1.id()],
-        after: 1,
-    };
-
-    assert!(
-        Untrusted::new(qset_snapshot(&v1, 2))
-            .validate(&wants)
-            .is_ok()
-    );
-    assert_eq!(
-        refusal(qset_snapshot(&v1, 1), &wants),
-        SnapshotRefused::Unwanted
-    );
-    assert_eq!(
-        refusal(qset_snapshot(&v2, 2), &wants),
-        SnapshotRefused::Unwanted
-    );
+fn a_quorum_set_snapshot_must_be_signed_by_its_signer() {
+    let v1 = Validator::new(1);
+    assert!(Untrusted::new(qset_snapshot(&v1, 2)).validate(&()).is_ok());
     let mut forged = qset_snapshot(&v1, 2);
     forged.quorum_set_snapshot.timestamp = TimePoint::from_unix_nanos(3);
     assert_eq!(
-        refusal(forged, &wants),
+        refusal(forged, &()),
         SnapshotRefused::BadSignature { signer: v1.id() }
     );
 }
@@ -284,18 +247,13 @@ fn a_quorum_set_snapshot_must_be_wanted_and_signed_by_its_signer() {
 #[test]
 fn validator_info_must_be_signed_by_the_validator_it_describes() {
     let (v1, v2) = (Validator::new(1), Validator::new(2));
-    let wants = Wants {
-        validators: vec![v1.id()],
-        after: 0,
-    };
-
     assert!(
         Untrusted::new(info_snapshot(&v1, &v1, 1))
-            .validate(&wants)
+            .validate(&())
             .is_ok()
     );
     assert_eq!(
-        refusal(info_snapshot(&v2, &v1, 1), &wants),
+        refusal(info_snapshot(&v2, &v1, 1), &()),
         SnapshotRefused::NotSelfSigned {
             signer: v2.id(),
             validator: v1.id()
@@ -304,21 +262,30 @@ fn validator_info_must_be_signed_by_the_validator_it_describes() {
     let mut forged = info_snapshot(&v2, &v1, 1);
     forged.signer = v1.info();
     assert_eq!(
-        refusal(forged, &wants),
+        refusal(forged, &()),
         SnapshotRefused::BadSignature { signer: v1.id() }
     );
 }
 
-/// A snapshot's claims are readable before its check, a forged one's too.
+/// A snapshot claims its signer and timestamp before its check, a forged
+/// one's too; validator info signed by another claims that signer, not the
+/// validator it describes.
 #[test]
-fn a_snapshot_claims_its_validator_and_timestamp() {
+fn a_snapshot_claims_its_signer_and_timestamp() {
     let (v1, v2) = (Validator::new(1), Validator::new(2));
-    let mut forged = info_snapshot(&v2, &v1, 7);
-    forged.signer = v1.info();
+    let mut forged = qset_snapshot(&v1, 7);
+    forged.quorum_set_snapshot.timestamp = TimePoint::from_unix_nanos(8);
     assert_eq!(
         Untrusted::new(forged).claims(),
         SnapshotClaims {
-            validator: v1.id(),
+            signer: v1.id(),
+            timestamp: TimePoint::from_unix_nanos(8)
+        }
+    );
+    assert_eq!(
+        Untrusted::new(info_snapshot(&v2, &v1, 7)).claims(),
+        SnapshotClaims {
+            signer: v2.id(),
             timestamp: TimePoint::from_unix_nanos(7)
         }
     );
