@@ -696,6 +696,7 @@ pub type SchedulerTransactionOutcomeBatch = VecM<SchedulerTransactionOutcome>;
 /// under `#[allow(refining_impl_trait)]`.
 #[allow(non_camel_case_types)]
 pub trait SchedulerCoord_SchedulerCoord1: Send + Sync {
+    // Procedure numbers 5 and 10 are reserved.
     fn schedulercoord_null(
         &self,
     ) -> impl ::core::future::Future<
@@ -739,9 +740,10 @@ pub trait SchedulerCoord_SchedulerCoord1: Send + Sync {
             ::thruput_rpc_api::ProgramError,
         >,
     > + Send;
-    // Execute the supplied transactions in order on the given parent.
-    // Success leaves a candidate pending for commit or discard.
-    // The old validation (5) and genesis commit (10) are retired.
+    // Validate the block on the given parent. Transactions in a block are
+    // unordered and may execute concurrently. On success, signed_transactions
+    // contains one transaction per input hash, in the same order as
+    // transactions.signed_hash. The candidate awaits commit or discard.
     fn schedulercoord_validate_block(
         &self,
         arg0: xdrs::Decoded<BlockID>,

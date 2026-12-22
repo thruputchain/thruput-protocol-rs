@@ -35,6 +35,11 @@ serde = [
 
 [dependencies]
 async-trait = "0.1.89"
+# The checks of what the coordinator receives (src/check.rs): validator IDs,
+# Ed25519 signatures (ZIP-215), and dogwood delivery digests.
+blake3 = "1.8"
+ed25519-zebra = "5.0.1"
+sha2 = "0.11"
 
 [dependencies.schemars]
 workspace = true
