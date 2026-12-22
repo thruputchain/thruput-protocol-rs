@@ -60,15 +60,23 @@ pub struct BristleconeSignedValidatorInfoSnapshot {
     pub validator_snapshot: BristleconeValidatorInfoSnapshot,
 }
 
+// The most validators a discovery snapshot describes. Both lists are in no
+// particular order.
+pub const kBristleconeMaxKnownValidators: u32 = 1000;
+
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[derive(schemars::JsonSchema)]
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[repr(C)]
 pub struct BristleconeKnownQuorumSets {
-    pub quorum_set_snapshots: VecM<xdrs::Untrusted<BristleconeSignedQuorumSetSnapshot>>,
+    pub quorum_set_snapshots: VecM<
+        xdrs::Untrusted<BristleconeSignedQuorumSetSnapshot>,
+        kBristleconeMaxKnownValidators,
+    >,
     pub validator_snapshots: VecM<
         xdrs::Untrusted<BristleconeSignedValidatorInfoSnapshot>,
+        kBristleconeMaxKnownValidators,
     >,
 }
 

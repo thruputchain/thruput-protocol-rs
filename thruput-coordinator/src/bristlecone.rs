@@ -29,7 +29,10 @@ pub type BristleconeCount = u32;
 // parent, so slots are signed.
 pub type BristleconeSlot = i64;
 
-pub type BristleconeValue = BytesM;
+// The most bytes a value has. An encoded ConsensusValue must fit.
+pub const kBristleconeMaxValueBytes: u32 = 2048;
+
+pub type BristleconeValue = BytesM<kBristleconeMaxValueBytes>;
 
 pub type BristleconeValues = VecM<BristleconeValue>;
 
@@ -252,7 +255,14 @@ pub struct BristleconeEnvelope {
     pub signature: Signature,
 }
 
-pub type BristleconeEnvelopes = VecM<xdrs::Untrusted<BristleconeEnvelope>>;
+// The most envelopes a slot's backfill answer carries. The kernel keeps at most
+// 5 per party at a slot: a proposal, and a vote and accept in SAFE and TIMELY.
+pub const kBristleconeMaxSlotEnvelopes: u32 = 8192;
+
+pub type BristleconeEnvelopes = VecM<
+    xdrs::Untrusted<BristleconeEnvelope>,
+    kBristleconeMaxSlotEnvelopes,
+>;
 
 // A quorum set as it is held, stored and hashed, not as it is sent: a
 // threshold over its parties and inner sets. It is recursive and its lists
