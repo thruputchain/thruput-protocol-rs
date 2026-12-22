@@ -19,6 +19,8 @@ pub use thruput_xdr::{
     transaction::*, types::*, validator::*,
 };
 
+mod bounds;
+
 #[rustfmt::skip]
 pub mod batch;
 pub use batch::*;
