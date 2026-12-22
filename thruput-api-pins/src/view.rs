@@ -1,13 +1,13 @@
 //! Signature pins for `thruput_view` (generated: src/view_gateway.rs).
 
 use thruput_rpc_api::{ProgramError, RpcError};
+use thruput_trace::view::TransactionViewQuery;
 use thruput_view::{
     ViewGateway_ViewGateway1, ViewGateway_ViewGateway1_Client,
     ViewGatewayBatchQuery, ViewGatewayBatchResult, ViewGatewayIntroOutcome,
     ViewGatewayResult,
 };
 use thruput_xdr::network::ProtocolCommit;
-use thruput_xdr::view::TransactionViewQuery;
 use xdrs::EncodesAs;
 
 pub mod view_gateway {

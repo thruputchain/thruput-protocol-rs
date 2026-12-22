@@ -20,7 +20,6 @@ protos=(
   storage_item.x
   precompiles.x
   auth_token.x
-  view.x
   preimage.x
   outbound_queue.x
   header.x
@@ -31,6 +30,9 @@ protos=(
 traces=(
   db_conflict.x
   transaction_trace.x
+  # view.x carries an InvocationFrameTrace, and thruput-trace depends on
+  # thruput-xdr, so it is generated here rather than into thruput-xdr.
+  view.x
 )
 
 # XDR files for thruput-trace's ffi_enums module

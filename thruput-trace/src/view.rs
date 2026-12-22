@@ -12,7 +12,6 @@ use core::ops::{Deref, DerefMut};
 use core::option::Option;
 #[cfg(feature = "std")]
 use std::io::{Read, Write};
-#[cfg(feature = "xdrs")]
 use xdrs::*;
 #[cfg(feature = "serde")]
 use ::serde::{Deserialize, Serialize};
@@ -22,7 +21,7 @@ use ::serde::{Deserialize, Serialize};
 // struct rather than a typedef so a vector of them is its own C++ type, which
 // hogd bounds at decode time; the encoding is the same as a bare opaque<>.
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
-#[cfg_attr(feature = "xdrs", derive(ReadXDR, WriteXDR, ConstXDRSize))]
+#[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[repr(C)]
@@ -31,7 +30,7 @@ pub struct SerializedAuthToken {
 }
 
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
-#[cfg_attr(feature = "xdrs", derive(ReadXDR, WriteXDR, ConstXDRSize))]
+#[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[repr(C)]
@@ -51,7 +50,7 @@ pub struct TransactionViewQuery {
 }
 
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
-#[cfg_attr(feature = "xdrs", derive(ReadXDR, WriteXDR, ConstXDRSize))]
+#[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[repr(C)]
@@ -70,7 +69,7 @@ pub struct TransactionViewResult {
 }
 
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
-#[cfg_attr(feature = "xdrs", derive(ReadXDR, WriteXDR, ConstXDRSize))]
+#[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[cfg_attr(feature = "serde", serde(transparent))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -99,7 +98,6 @@ impl From<i32> for TransactionViewStatus {
     }
 }
 
-#[cfg(feature = "xdrs")]
 impl xdrs::XDRDiscriminant for TransactionViewStatus {
     const ENCODING: xdrs::DiscriminantEncoding = xdrs::DiscriminantEncoding::Signed;
     fn discriminant(&self) -> i32 {
@@ -136,8 +134,8 @@ impl core::fmt::Display for TransactionViewStatus {
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
-#[cfg_attr(feature = "xdrs", derive(ReadXDR, WriteXDR, ConstXDRSize))]
-#[cfg_attr(feature = "xdrs", xdr(discriminant = "TransactionViewStatus"))]
+#[derive(ReadXDR, WriteXDR, ConstXDRSize)]
+#[xdr(discriminant = "TransactionViewStatus")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[repr(i32)]
 #[non_exhaustive]
