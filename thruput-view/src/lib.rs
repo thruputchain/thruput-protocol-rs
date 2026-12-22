@@ -2,6 +2,7 @@
 #![allow(unused_imports)]
 
 use thruput_trace::transaction_trace::*;
+use thruput_trace::view::*;
 use thruput_xdr::auth_claim::*;
 use thruput_xdr::auth_token::*;
 use thruput_xdr::contract::*;
@@ -11,7 +12,6 @@ use thruput_xdr::network::*;
 use thruput_xdr::syscall_error::*;
 use thruput_xdr::transaction::*;
 use thruput_xdr::types::*;
-use thruput_xdr::view::*;
 
 #[rustfmt::skip]
 pub mod view_gateway;
@@ -54,12 +54,14 @@ mod tests {
                             },
                             events: VecM(vec![]),
                             outbound_messages: VecM(vec![]),
+                            trace: None,
                         },
                         TransactionViewResult {
                             gas_consumed: 23,
                             output: InvocationFrameOutput::Fault,
                             events: VecM(vec![]),
                             outbound_messages: VecM(vec![]),
+                            trace: None,
                         },
                     ]),
                 },

@@ -6,6 +6,7 @@ use thruput_xdr::auth_claim::*;
 use thruput_xdr::auth_token::*;
 use thruput_xdr::event::*;
 use thruput_xdr::invoke_args::*;
+use thruput_xdr::invoke_flag::*;
 // The generated transaction_trace uses OutboundMessageId once the protocol
 // defines it; unused on protocols before that.
 #[allow(unused_imports)]
@@ -29,3 +30,9 @@ pub use transaction_trace::*;
 #[rustfmt::skip]
 pub mod db_conflict;
 pub use db_conflict::*;
+
+// Generated here rather than in thruput-xdr: TransactionViewResult carries an
+// InvocationFrameTrace, and thruput-trace already depends on thruput-xdr.
+#[rustfmt::skip]
+pub mod view;
+pub use view::*;
