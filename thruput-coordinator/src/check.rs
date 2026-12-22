@@ -160,7 +160,7 @@ impl xdrs::Validate for BristleconeEnvelope {
 
 /// An envelope's party and slot, for reporting one that fails its check.
 impl xdrs::Claims for BristleconeEnvelope {
-    type Claims<'a> = (ValidatorID, i64);
+    type Claimed<'a> = (ValidatorID, i64);
 
     fn claims(&self) -> (ValidatorID, i64) {
         (self.note.party, self.note.slot)
@@ -324,7 +324,7 @@ impl xdrs::Validate for BristleconeSignedQuorumSetSnapshot {
 }
 
 impl xdrs::Claims for BristleconeSignedQuorumSetSnapshot {
-    type Claims<'a> = SnapshotClaims;
+    type Claimed<'a> = SnapshotClaims;
 
     fn claims(&self) -> SnapshotClaims {
         SnapshotClaims {
@@ -367,7 +367,7 @@ impl xdrs::Validate for BristleconeSignedValidatorInfoSnapshot {
 }
 
 impl xdrs::Claims for BristleconeSignedValidatorInfoSnapshot {
-    type Claims<'a> = SnapshotClaims;
+    type Claimed<'a> = SnapshotClaims;
 
     fn claims(&self) -> SnapshotClaims {
         SnapshotClaims {
