@@ -125,15 +125,15 @@ pub struct SignedMissingSlot {
     pub missing_slot: MissingSlot,
 }
 
-pub type SlotMessage = BytesM;
-
+// The envelopes the answering node archived at the slot, in no particular
+// order.
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[derive(schemars::JsonSchema)]
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[repr(C)]
 pub struct RepairedSlot {
-    pub slot_messages: VecM<SlotMessage>,
+    pub envelopes: BristleconeEnvelopes,
 }
 
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
