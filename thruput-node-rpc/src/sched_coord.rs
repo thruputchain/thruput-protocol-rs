@@ -80,10 +80,6 @@ pub struct CoordCard {
     pub address_for_sched: ServerAddress,
 }
 
-// Absent selects from the mempool. A supplied batch, even an empty one,
-// must execute in full and in order. Only the configuration tip takes one.
-pub type ProposalBatch = Option<ParallelSignedTransactionBatch>;
-
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[cfg_attr(feature = "serde", serde(transparent))]
@@ -246,12 +242,32 @@ impl core::fmt::Display for SchedulerValidationOutcome {
     }
 }
 
+// Execution inputs only. The scheduler checks network_hash and block_height
+// against the parent's network and successor height. At height one both
+// batches have one segment if nonempty, and each transaction has an empty
+// NondeterministicProposalData record.
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(ReadXDR, WriteXDR, ConstXDRSize)]
+#[derive(schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[repr(C)]
+pub struct SchedulerValidationInput {
+    pub network_hash: NetworkHash,
+    pub block_height: BlockHeight,
+    pub context: ProposalContext,
+    pub transactions: ProposalTxs,
+}
+
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[derive(schemars::JsonSchema)]
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[repr(C)]
 pub struct SchedulerValidationBlock {
+    // The scheduler computes the roots and fills in the checked context.
+    // The coordinator compares the complete header before accepting a peer's
+    // proposal, or uses it to construct genesis.
+    pub header: ProposalHeader,
     pub block_id: BlockID,
     pub signed_transactions: ParallelSignedTransactionBatch,
 }
@@ -712,31 +728,37 @@ pub trait SchedulerCoord_SchedulerCoord1: Send + Sync {
     ) -> impl ::core::future::Future<
         Output = Result<impl xdrs::EncodesAs<()>, ::thruput_rpc_api::ProgramError>,
     > + Send;
-    // Propose on the given parent. The block remains pending until commit.
-    // Procedure 4 (two arguments) and 10 (genesis commit) are retired.
+    // Select pending transactions and execute them on the given parent.
     fn schedulercoord_propose_block(
         &self,
         arg0: xdrs::Decoded<BlockID>,
         arg1: xdrs::Decoded<ProposalContext>,
-        arg2: xdrs::Decoded<ProposalBatch>,
     ) -> impl ::core::future::Future<
         Output = Result<
             impl xdrs::EncodesAs<SchedulerProposalResult>,
             ::thruput_rpc_api::ProgramError,
         >,
     > + Send;
-    // schedulercoord_validate asks the scheduler to validate a proposal,
-    // and if successful, return the block ID in the db of the validated
-    // block. BlockID is the block onto which the proposal is done.
+    // Execute the supplied transactions in order on the given parent.
+    // Success leaves a candidate pending for commit or discard.
+    // The old validation (5) and genesis commit (10) are retired.
     fn schedulercoord_validate_block(
         &self,
         arg0: xdrs::Decoded<BlockID>,
-        arg1: xdrs::Decoded<Proposal>,
+        arg1: xdrs::Decoded<SchedulerValidationInput>,
     ) -> impl ::core::future::Future<
         Output = Result<
             impl xdrs::EncodesAs<SchedulerValidationResult>,
             ::thruput_rpc_api::ProgramError,
         >,
+    > + Send;
+    // Release an unwanted validation candidate. A repeated discard or a
+    // discard after a competing commit has already released it is harmless.
+    fn schedulercoord_discard_block(
+        &self,
+        arg0: xdrs::Decoded<BlockID>,
+    ) -> impl ::core::future::Future<
+        Output = Result<impl xdrs::EncodesAs<()>, ::thruput_rpc_api::ProgramError>,
     > + Send;
     // Commit the block with block ID. This block must have been previously
     // proposed or validated by the mempool.
@@ -873,30 +895,41 @@ for SchedulerCoord_SchedulerCoord1_Dispatcher<__Handler> {
                     .map_err(|_| ::thruput_rpc_api::RpcError::SystemError)
             }
             // schedulercoord_propose_block
-            11 => {
-                let args: (
-                    xdrs::Decoded<BlockID>,
-                    xdrs::Decoded<ProposalContext>,
-                    xdrs::Decoded<ProposalBatch>,
-                ) = xdrs::txs::decode(data)
+            4 => {
+                let args: (xdrs::Decoded<BlockID>, xdrs::Decoded<ProposalContext>) = xdrs::txs::decode(
+                        data,
+                    )
                     .map_err(|_| ::thruput_rpc_api::RpcError::GarbageArguments)?;
                 let res = self
                     .inner
-                    .schedulercoord_propose_block(args.0, args.1, args.2)
+                    .schedulercoord_propose_block(args.0, args.1)
                     .await
                     .map_err(|_| ::thruput_rpc_api::RpcError::SystemError)?;
                 xdrs::txs::encode(&res)
                     .map_err(|_| ::thruput_rpc_api::RpcError::SystemError)
             }
             // schedulercoord_validate_block
-            5 => {
-                let args: (xdrs::Decoded<BlockID>, xdrs::Decoded<Proposal>) = xdrs::txs::decode(
-                        data,
-                    )
+            11 => {
+                let args: (
+                    xdrs::Decoded<BlockID>,
+                    xdrs::Decoded<SchedulerValidationInput>,
+                ) = xdrs::txs::decode(data)
                     .map_err(|_| ::thruput_rpc_api::RpcError::GarbageArguments)?;
                 let res = self
                     .inner
                     .schedulercoord_validate_block(args.0, args.1)
+                    .await
+                    .map_err(|_| ::thruput_rpc_api::RpcError::SystemError)?;
+                xdrs::txs::encode(&res)
+                    .map_err(|_| ::thruput_rpc_api::RpcError::SystemError)
+            }
+            // schedulercoord_discard_block
+            12 => {
+                let args: (xdrs::Decoded<BlockID>,) = xdrs::txs::decode(data)
+                    .map_err(|_| ::thruput_rpc_api::RpcError::GarbageArguments)?;
+                let res = self
+                    .inner
+                    .schedulercoord_discard_block(args.0)
                     .await
                     .map_err(|_| ::thruput_rpc_api::RpcError::SystemError)?;
                 xdrs::txs::encode(&res)
@@ -1124,14 +1157,46 @@ impl SchedulerCoord_SchedulerCoord1_Client {
         &self,
         arg0: &(impl xdrs::EncodesAs<BlockID> + ?Sized),
         arg1: &(impl xdrs::EncodesAs<ProposalContext> + ?Sized),
-        arg2: &(impl xdrs::EncodesAs<ProposalBatch> + ?Sized),
     ) -> Result<xdrs::Decoded<SchedulerProposalResult>, ::thruput_rpc_api::RpcError> {
         let mut call = self.handle.call_buf();
         call.append_with(|buf| {
                 let mut w = xdrs::txs::buf_writer::BufWriter::from(
                     ::core::mem::take(buf),
                 );
-                let r = xdrs::write_xdr(&(arg0, arg1, arg2), &mut w);
+                let r = xdrs::write_xdr(&(arg0, arg1), &mut w);
+                *buf = w.into();
+                r
+            })
+            .map_err(|_| ::thruput_rpc_api::RpcError::GarbageArguments)?;
+        let mut out = ::core::option::Option::None;
+        let mut decode = |
+            reply: &[u8],
+        | -> ::core::result::Result<(), ::thruput_rpc_api::RpcError> {
+            out = ::core::option::Option::Some(
+                xdrs::txs::decode(reply)
+                    .map_err(|_| ::thruput_rpc_api::RpcError::SystemError)?,
+            );
+            Ok(())
+        };
+        unsafe { self.handle.send_call_decoded(Self::prog_vers(), 4, call, &mut decode) }
+            .await?;
+        out.ok_or(::thruput_rpc_api::RpcError::SystemError)
+    }
+    // SAFETY: the call future is awaited within this method, so it lives in
+    // this method's future along with `out` and `decode`. Once that is
+    // polled it is pinned, so neither can be freed without the call future
+    // being dropped first. Decoding never blocks.
+    pub async fn schedulercoord_validate_block(
+        &self,
+        arg0: &(impl xdrs::EncodesAs<BlockID> + ?Sized),
+        arg1: &(impl xdrs::EncodesAs<SchedulerValidationInput> + ?Sized),
+    ) -> Result<xdrs::Decoded<SchedulerValidationResult>, ::thruput_rpc_api::RpcError> {
+        let mut call = self.handle.call_buf();
+        call.append_with(|buf| {
+                let mut w = xdrs::txs::buf_writer::BufWriter::from(
+                    ::core::mem::take(buf),
+                );
+                let r = xdrs::write_xdr(&(arg0, arg1), &mut w);
                 *buf = w.into();
                 r
             })
@@ -1156,17 +1221,16 @@ impl SchedulerCoord_SchedulerCoord1_Client {
     // this method's future along with `out` and `decode`. Once that is
     // polled it is pinned, so neither can be freed without the call future
     // being dropped first. Decoding never blocks.
-    pub async fn schedulercoord_validate_block(
+    pub async fn schedulercoord_discard_block(
         &self,
         arg0: &(impl xdrs::EncodesAs<BlockID> + ?Sized),
-        arg1: &(impl xdrs::EncodesAs<Proposal> + ?Sized),
-    ) -> Result<xdrs::Decoded<SchedulerValidationResult>, ::thruput_rpc_api::RpcError> {
+    ) -> Result<(), ::thruput_rpc_api::RpcError> {
         let mut call = self.handle.call_buf();
         call.append_with(|buf| {
                 let mut w = xdrs::txs::buf_writer::BufWriter::from(
                     ::core::mem::take(buf),
                 );
-                let r = xdrs::write_xdr(&(arg0, arg1), &mut w);
+                let r = xdrs::write_xdr(&(arg0), &mut w);
                 *buf = w.into();
                 r
             })
@@ -1181,7 +1245,9 @@ impl SchedulerCoord_SchedulerCoord1_Client {
             );
             Ok(())
         };
-        unsafe { self.handle.send_call_decoded(Self::prog_vers(), 5, call, &mut decode) }
+        unsafe {
+            self.handle.send_call_decoded(Self::prog_vers(), 12, call, &mut decode)
+        }
             .await?;
         out.ok_or(::thruput_rpc_api::RpcError::SystemError)
     }

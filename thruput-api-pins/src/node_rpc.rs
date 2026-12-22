@@ -22,15 +22,15 @@ use thruput_node_rpc::{
     IntroExecResult, KeyChangeChunk, MempoolAuth_MempoolAuth1,
     MempoolAuth_MempoolAuth1_Client, NativeTokenAgeBatch,
     NativeTokenAgeResults, NativeTokensTransferredChunk,
-    ParallelSignedTransactionBatch, PendingTxCount, Proposal, ProposalBatch,
-    RPCError, SchedDb_SchedDb1, SchedDb_SchedDb1_Client,
-    SchedEvent_SchedEvent1, SchedEvent_SchedEvent1_Client,
-    SchedExec_SchedExec1, SchedExec_SchedExec1_Client,
-    SchedGateway_SchedGateway1, SchedGateway_SchedGateway1_Client,
-    SchedGatewayIntroOutcome, SchedGatewaySubmitOutcomeBatch,
-    SchedulerCommitOutcome, SchedulerCoord_SchedulerCoord1,
-    SchedulerCoord_SchedulerCoord1_Client, SchedulerGetTipResult,
-    SchedulerProposalResult, SchedulerTransactionOutcomeBatch,
+    ParallelSignedTransactionBatch, PendingTxCount, RPCError,
+    SchedDb_SchedDb1, SchedDb_SchedDb1_Client, SchedEvent_SchedEvent1,
+    SchedEvent_SchedEvent1_Client, SchedExec_SchedExec1,
+    SchedExec_SchedExec1_Client, SchedGateway_SchedGateway1,
+    SchedGateway_SchedGateway1_Client, SchedGatewayIntroOutcome,
+    SchedGatewaySubmitOutcomeBatch, SchedulerCommitOutcome,
+    SchedulerCoord_SchedulerCoord1, SchedulerCoord_SchedulerCoord1_Client,
+    SchedulerGetTipResult, SchedulerProposalResult,
+    SchedulerTransactionOutcomeBatch, SchedulerValidationInput,
     SchedulerValidationResult, ShardCard, TransactionID,
 };
 use thruput_rpc_api::{ProgramError, RpcError};
@@ -847,16 +847,21 @@ pub mod scheduler_coord {
         c: &S,
         arg0: &(impl EncodesAs<BlockID> + ?Sized),
         arg1: &(impl EncodesAs<ProposalContext> + ?Sized),
-        arg2: &(impl EncodesAs<ProposalBatch> + ?Sized),
     ) -> Result<SchedulerProposalResult, RpcError> {
-        c.schedulercoord_propose_block(arg0, arg1, arg2).await
+        c.schedulercoord_propose_block(arg0, arg1).await
     }
     pub async fn client_schedulercoord_validate_block(
         c: &S,
         arg0: &(impl EncodesAs<BlockID> + ?Sized),
-        arg1: &(impl EncodesAs<Proposal> + ?Sized),
+        arg1: &(impl EncodesAs<SchedulerValidationInput> + ?Sized),
     ) -> Result<SchedulerValidationResult, RpcError> {
         c.schedulercoord_validate_block(arg0, arg1).await
+    }
+    pub async fn client_schedulercoord_discard_block(
+        c: &S,
+        arg0: &(impl EncodesAs<BlockID> + ?Sized),
+    ) -> Result<(), RpcError> {
+        c.schedulercoord_discard_block(arg0).await
     }
     pub async fn client_schedulercoord_commit_block(
         c: &S,
@@ -928,18 +933,25 @@ pub mod scheduler_coord {
         t: &T,
         arg0: BlockID,
         arg1: ProposalContext,
-        arg2: ProposalBatch,
     ) -> Result<impl EncodesAs<SchedulerProposalResult>, ProgramError> {
-        t.schedulercoord_propose_block(arg0, arg1, arg2).await
+        t.schedulercoord_propose_block(arg0, arg1).await
     }
     pub async fn trait_schedulercoord_validate_block<
         T: SchedulerCoord_SchedulerCoord1,
     >(
         t: &T,
         arg0: BlockID,
-        arg1: Proposal,
+        arg1: SchedulerValidationInput,
     ) -> Result<impl EncodesAs<SchedulerValidationResult>, ProgramError> {
         t.schedulercoord_validate_block(arg0, arg1).await
+    }
+    pub async fn trait_schedulercoord_discard_block<
+        T: SchedulerCoord_SchedulerCoord1,
+    >(
+        t: &T,
+        arg0: BlockID,
+    ) -> Result<impl EncodesAs<()>, ProgramError> {
+        t.schedulercoord_discard_block(arg0).await
     }
     pub async fn trait_schedulercoord_commit_block<
         T: SchedulerCoord_SchedulerCoord1,
