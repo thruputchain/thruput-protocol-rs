@@ -9,12 +9,13 @@
 use crate::{
     BlockHeight, BristleconeEnvelope, BristleconeSignedQuorumSetSnapshot,
     BristleconeSignedValidatorInfoSnapshot, DogwoodDelivery,
-    DogwoodDeliveryEnvelope, MissingBlocks, MissingProposal, MissingSlot,
-    MissingTxs, Signature, SignedMissingBlocks, SignedMissingProposal,
-    SignedMissingSlot, SignedMissingTxs, TimePoint, ValidatorID,
-    ValidatorPublicKey,
+    DogwoodDeliveryEnvelope, ExtensionPoint, MissingBlocks, MissingProposal,
+    MissingSlot, MissingTxs, Signature, SignedMissingBlocks,
+    SignedMissingProposal, SignedMissingSlot, SignedMissingTxs, TimePoint,
+    ValidatorID, ValidatorPublicKey,
 };
 use sha2::{Digest as _, Sha256};
+use thruput_xdr::preimage::DomainSeparator;
 
 /// The ID of the validator whose key is `key`: the SHA-256 hash of the
 /// key's XDR encoding, scheme discriminant included. A key hashes to
@@ -26,7 +27,7 @@ pub fn validator_id(key: &ValidatorPublicKey) -> ValidatorID {
 /// Whether `signature` is `key`'s Ed25519 signature over the XDR encoding
 /// of `value`, by ZIP-215: cofactored, accepting non-canonical and
 /// small-order points. No key or signature in another scheme verifies.
-pub fn verifies_xdr<T: xdrs::WriteXDR>(
+fn verifies_xdr<T: xdrs::WriteXDR>(
     key: &ValidatorPublicKey,
     value: &T,
     signature: &Signature,
@@ -36,22 +37,13 @@ pub fn verifies_xdr<T: xdrs::WriteXDR>(
 
 /// Whether `signature` is `key`'s signature over `delivery`'s message (see
 /// [`dogwood_delivery_message`]).
-pub fn verifies_dogwood_delivery(
+fn verifies_dogwood_delivery(
     key: &ValidatorPublicKey,
     delivery: &DogwoodDelivery,
     signature: &Signature,
 ) -> bool {
     verifies(key, &dogwood_delivery_message(delivery), signature)
 }
-
-/// `cxs(DomainSeparator("DogwoodDelivery"))`, which starts the message a
-/// dogwood delivery's signature signs: an `ext` of 0, the length of the name,
-/// and the name.
-const DOGWOOD_DELIVERY_DOMAIN_SEPARATOR: &[u8] = b"\x00\x0fDogwoodDelivery";
-
-/// 49 bytes: the domain separator and a 32-byte BLAKE3 digest.
-pub const DOGWOOD_DELIVERY_MESSAGE_LEN: usize =
-    DOGWOOD_DELIVERY_DOMAIN_SEPARATOR.len() + blake3::OUT_LEN;
 
 /// The message that a dogwood delivery's signature signs:
 ///
@@ -64,14 +56,14 @@ pub const DOGWOOD_DELIVERY_MESSAGE_LEN: usize =
 /// two passes with SHA-512. The separator keeps a delivery signature from
 /// being taken for one over another object, and since 49 is not a multiple
 /// of 4, the message is never the XDR encoding of anything.
-pub fn dogwood_delivery_message(
-    delivery: &DogwoodDelivery,
-) -> [u8; DOGWOOD_DELIVERY_MESSAGE_LEN] {
-    let mut message = [0u8; DOGWOOD_DELIVERY_MESSAGE_LEN];
-    let (separator, digest) =
-        message.split_at_mut(DOGWOOD_DELIVERY_DOMAIN_SEPARATOR.len());
-    separator.copy_from_slice(DOGWOOD_DELIVERY_DOMAIN_SEPARATOR);
-    digest.copy_from_slice(blake3::hash(&encode(delivery)).as_bytes());
+pub fn dogwood_delivery_message(delivery: &DogwoodDelivery) -> Vec<u8> {
+    let separator = DomainSeparator {
+        ext: ExtensionPoint::_0,
+        domain_separator: xdrs::BytesM(b"DogwoodDelivery".to_vec()),
+    };
+    let mut message = xdrs::cxs::encode(&separator)
+        .expect("a separator within its bounds encodes");
+    message.extend_from_slice(blake3::hash(&encode(delivery)).as_bytes());
     message
 }
 

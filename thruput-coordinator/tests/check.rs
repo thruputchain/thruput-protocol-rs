@@ -173,6 +173,19 @@ fn zero_delivery() -> DogwoodDelivery {
         .unwrap()
 }
 
+/// The message is the bytes chuckd signs: `cxs(DomainSeparator(
+/// "DogwoodDelivery"))`, an `ext` of 0, the name's length and the name, then
+/// the BLAKE3 digest of the delivery's XDR encoding.
+#[test]
+fn a_delivery_message_is_the_separator_and_the_digest() {
+    let delivery = zero_delivery();
+    let digest = blake3::hash(&xdrs::txs::encode(&delivery).unwrap());
+    let expected =
+        [&b"\x00\x0fDogwoodDelivery"[..], digest.as_bytes()].concat();
+    assert_eq!(dogwood_delivery_message(&delivery), expected);
+    assert_eq!(expected.len(), 49);
+}
+
 /// A delivery's signature is over its message, not its XDR encoding.
 #[test]
 fn a_delivery_is_signed_over_its_message() {
