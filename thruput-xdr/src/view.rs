@@ -64,6 +64,9 @@ pub struct TransactionViewResult {
     // discarded, as the event server receives them for a transaction. A view
     // commits nothing, so these are only what the invocation would send.
     pub outbound_messages: VecM<OutboundMessage>,
+    // Full trace of this execution, set only by a local development node. Only
+    // the executor fills it, so its recursion through child_trace is trusted.
+    pub trace: Option<InvocationFrameTrace>,
 }
 
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
