@@ -21,6 +21,8 @@ pub use thruput_xdr::{
 
 mod bounds;
 
+pub mod check;
+
 #[rustfmt::skip]
 pub mod batch;
 pub use batch::*;
