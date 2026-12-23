@@ -1,7 +1,8 @@
 use std::collections::HashMap;
 use thruput_coordinator::check::{
-    KnownValidators, RequestRefused, SignerRefused, SnapshotClaims,
-    SnapshotRefused, dogwood_delivery_message, validator_id,
+    EnvelopeClaims, KnownValidators, RequestRefused, SignerRefused,
+    SnapshotClaims, SnapshotRefused, dogwood_delivery_message, note_hash,
+    validator_id,
 };
 use thruput_coordinator::{
     BristleconeContent, BristleconeEnvelope, BristleconeNote,
@@ -121,12 +122,24 @@ fn an_envelope_is_checked_against_the_validators_the_receiver_knows() {
 }
 
 /// An envelope claims its party and slot, which a receiver can log when it
-/// is refused.
+/// is refused, and the hash of its note, which another signature does not
+/// change.
 #[test]
-fn an_envelope_claims_its_party_and_slot() {
+fn an_envelope_claims_its_party_slot_and_note() {
     let (v1, v2) = (Validator::new(1), Validator::new(2));
-    let forged = Untrusted::new(envelope(&v2, v1.id()));
-    assert_eq!(forged.claims(), (v1.id(), 5));
+    let signed = envelope(&v1, v1.id());
+    let forged = envelope(&v2, v1.id());
+    let claims = EnvelopeClaims {
+        party: v1.id(),
+        slot: 5,
+        note_hash: note_hash(&signed.note),
+    };
+    assert_ne!(signed, forged);
+    assert_eq!(Untrusted::new(signed).claims(), claims);
+    assert_eq!(Untrusted::new(forged).claims(), claims);
+
+    let another = Untrusted::new(envelope(&v2, v2.id()));
+    assert_ne!(another.claims().note_hash, claims.note_hash);
 }
 
 /// A request naming a negative height is refused before its signature is

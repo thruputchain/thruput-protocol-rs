@@ -7,7 +7,8 @@
 //! claims whether to check it at all.
 
 use crate::{
-    BlockHeight, BristleconeEnvelope, BristleconeSignedQuorumSetSnapshot,
+    BlockHeight, BristleconeEnvelope, BristleconeNote,
+    BristleconeSignedQuorumSetSnapshot,
     BristleconeSignedValidatorInfoSnapshot, DogwoodDelivery,
     DogwoodDeliveryEnvelope, MissingBlocks, MissingProposal, MissingSlot,
     MissingTxs, Signature, SignedMissingBlocks, SignedMissingProposal,
@@ -145,12 +146,31 @@ impl xdrs::Validate for BristleconeEnvelope {
     }
 }
 
-/// An envelope's party and slot, for reporting one that fails its check.
-impl xdrs::Claims for BristleconeEnvelope {
-    type Claimed<'a> = (ValidatorID, i64);
+/// What a consensus envelope claims: its party and slot, for reporting one
+/// that fails its check, and the hash of its note (see [`note_hash`]), for a
+/// receiver to pass over an envelope whose note it has checked before.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EnvelopeClaims {
+    pub party: ValidatorID,
+    pub slot: i64,
+    pub note_hash: [u8; 32],
+}
 
-    fn claims(&self) -> (ValidatorID, i64) {
-        (self.note.party, self.note.slot)
+/// The SHA-256 hash of the XDR encoding of `note`, which identifies what its
+/// party states: envelopes that differ only in their signatures share it.
+pub fn note_hash(note: &BristleconeNote) -> [u8; 32] {
+    Sha256::digest(encode(note)).into()
+}
+
+impl xdrs::Claims for BristleconeEnvelope {
+    type Claimed<'a> = EnvelopeClaims;
+
+    fn claims(&self) -> EnvelopeClaims {
+        EnvelopeClaims {
+            party: self.note.party,
+            slot: self.note.slot,
+            note_hash: note_hash(&self.note),
+        }
     }
 }
 
