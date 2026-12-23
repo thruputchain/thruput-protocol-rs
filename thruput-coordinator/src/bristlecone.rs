@@ -256,9 +256,8 @@ pub struct BristleconeEnvelope {
     pub signature: Signature,
 }
 
-// The most envelopes a slot's backfill answer (RepairedSlot in repair.x)
-// carries: those at two slots, and the answering node's own acceptances at
-// later ones. The kernel keeps at most 5 per correct party at a slot: a
+// The most envelopes a slot's backfill answer (RepairedSlot) carries, most of
+// them at two slots. The kernel keeps at most 5 per correct party at a slot: a
 // proposal, and a vote and accept in SAFE and TIMELY.
 pub const kBristleconeMaxSlotEnvelopes: u32 = 16384;
 
