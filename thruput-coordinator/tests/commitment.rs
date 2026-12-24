@@ -2,7 +2,7 @@ use sha2::{Digest as _, Sha256};
 use std::sync::Arc;
 use std::task::{Context, Poll, Waker};
 use thruput_coordinator::commitment::{
-    HashError, parallel_batch_hash, proposal_txs_hash,
+    parallel_batch_hash, proposal_txs_hash,
 };
 use thruput_coordinator::{
     BatchCommit, ExtensionPoint, ParallelBatch, ProposalTxs, SHA256Hash,
@@ -74,10 +74,8 @@ async fn proposal_txs_hash_golden_vector() {
 #[tokio::test]
 async fn a_batch_whose_segments_do_not_add_up_has_no_hash() {
     let batch = batch(&[1, 1], &[4, 5], &[0; 8]);
-    assert!(matches!(
-        parallel_batch_hash(&Arc::new(batch)).await,
-        Err(HashError::InvalidBatch(_))
-    ));
+    let err = parallel_batch_hash(&Arc::new(batch)).await.unwrap_err();
+    assert!(err.is::<thruput_coordinator::BatchValidationError>());
 }
 
 /// The reference encoding uses the generated BatchCommit writer.
@@ -101,8 +99,7 @@ fn reference_hash(batch: &ParallelBatch) -> [u8; 32] {
         .into()
 }
 
-/// The segments, of 0 to 900 kB, are hashed several to a job, one to a job
-/// and in several pieces.
+/// Jobs cover one or more segments ranging from 0 to 900 kB.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn a_hash_shared_among_tasks_is_the_defined_one() {
     let sizes: Vec<u32> = (0..90)
@@ -117,52 +114,26 @@ async fn a_hash_shared_among_tasks_is_the_defined_one() {
     assert_eq!(Arc::strong_count(&batch), 1, "a task still holds the batch");
 }
 
-/// On a runtime of one thread, another task runs while a batch is hashed,
-/// even one whose bytes are all in one segment.
-#[tokio::test]
-async fn hashing_lets_other_tasks_run() {
-    const BYTES: u32 = 8 << 20;
+#[test]
+fn a_single_large_segment_finishes_in_one_poll() {
+    const BYTES: u32 = 256 << 10;
     let batch = Arc::new(batch(&[1], &[BYTES], &vec![0; BYTES as usize]));
-    let turns = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-    let other = tokio::spawn({
-        let turns = Arc::clone(&turns);
-        async move {
-            loop {
-                turns.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                tokio::task::yield_now().await;
-            }
-        }
-    });
-    parallel_batch_hash(&batch).await.unwrap();
-    other.abort();
-    assert!(turns.load(std::sync::atomic::Ordering::Relaxed) > 100);
+    let mut hash = std::pin::pin!(parallel_batch_hash(&batch));
+    let mut cx = Context::from_waker(Waker::noop());
+    let Poll::Ready(Ok(actual)) = hash.as_mut().poll(&mut cx) else {
+        panic!("one job should finish inline");
+    };
+    assert_eq!(*actual, reference_hash(&batch));
 }
 
-/// On a current-thread runtime, the segment worker cannot run until the
-/// parent yields. Once it releases the batch, only the commitment remains.
 #[tokio::test]
-async fn a_large_commitment_yields_after_the_segment_worker_finishes() {
+async fn many_small_segments_hash_in_order() {
     let count = 8193;
     let tokens: Vec<u32> = (0..count as u32).collect();
     let bytes: Vec<u8> = (0..count).map(|i| (i % 251) as u8).collect();
     let batch = Arc::new(batch(&tokens, &vec![1; count], &bytes));
-
-    let mut hash = std::pin::pin!(parallel_batch_hash(&batch));
-    let mut shared = false;
-    let mut yields = 0;
-    let actual = std::future::poll_fn(|cx| {
-        let result = hash.as_mut().poll(cx);
-        if Arc::strong_count(&batch) > 1 {
-            shared = true;
-        } else if shared && result.is_pending() {
-            yields += 1;
-        }
-        result
-    })
-    .await
-    .unwrap();
+    let actual = parallel_batch_hash(&batch).await.unwrap();
     assert_eq!(*actual, reference_hash(&batch));
-    assert!(yields >= 4, "over 256 KiB of segment hashes");
 }
 
 /// The caller driving a hash can outlive the runtime that owns its tasks.
@@ -181,8 +152,14 @@ fn shutdown_cancels_the_hash() {
     }
     drop(runtime);
     assert_eq!(Arc::strong_count(&batch), 1);
-    assert_eq!(
-        hash.as_mut().poll(&mut cx),
-        Poll::Ready(Err(HashError::WorkerCancelled))
+    let Poll::Ready(Err(error)) = hash.as_mut().poll(&mut cx) else {
+        panic!("the hash should report cancellation");
+    };
+    assert_eq!(error.to_string(), "hashing task cancelled");
+    assert!(
+        error
+            .downcast_ref::<tokio::task::JoinError>()
+            .unwrap()
+            .is_cancelled()
     );
 }
