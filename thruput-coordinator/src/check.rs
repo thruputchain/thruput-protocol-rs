@@ -195,6 +195,7 @@ pub enum RequestRefused {
     InvalidHeight,
     /// Its block spans are not each non-empty and ascending with a gap
     /// between each and the next: the one encoding of the heights they cover.
+    #[error("block spans that are not canonical")]
     NonCanonicalSpans,
     /// Its caller failed its check.
     #[error("the caller failed its check")]
