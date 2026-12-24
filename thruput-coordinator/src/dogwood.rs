@@ -199,13 +199,19 @@ pub struct DogwoodDelivery {
     pub pkg: DogwoodPackage,
 }
 
+// The most routes a routing message carries.
+pub const kDogwoodMaxRoutes: u32 = 32;
+
+// The routes its source disseminates, each rooted at that source, in no
+// particular order.
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
+#[xdr(untrusted)]
 #[derive(schemars::JsonSchema)]
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[repr(C)]
 pub struct DogwoodRouting {
-    pub routes: VecM<DogwoodTree>,
+    pub routes: VecM<DogwoodTree, kDogwoodMaxRoutes>,
 }
 
 // signed messages
