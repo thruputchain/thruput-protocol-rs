@@ -23,6 +23,8 @@ mod bounds;
 
 pub mod check;
 
+pub mod commitment;
+
 #[rustfmt::skip]
 pub mod batch;
 pub use batch::*;
