@@ -125,6 +125,7 @@ impl core::fmt::Display for SchedulerProposalOutcome {
     }
 }
 
+// #[rust(no_clone)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[derive(schemars::JsonSchema)]
@@ -136,6 +137,7 @@ pub struct SchedulerProposedBlock {
     pub proposal: Proposal,
 }
 
+// #[rust(no_clone)]
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
@@ -246,6 +248,7 @@ impl core::fmt::Display for SchedulerValidationOutcome {
 // against the parent's network and successor height. At height one both
 // batches have one segment if nonempty, and each transaction has an empty
 // NondeterministicProposalData record.
+// #[rust(no_clone)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[derive(schemars::JsonSchema)]
@@ -258,6 +261,7 @@ pub struct SchedulerValidationInput {
     pub transactions: ProposalTxs,
 }
 
+// #[rust(no_clone)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[derive(schemars::JsonSchema)]
@@ -272,6 +276,7 @@ pub struct SchedulerValidationBlock {
     pub signed_transactions: ParallelSignedTransactionBatch,
 }
 
+// #[rust(no_clone)]
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]

@@ -120,6 +120,7 @@ pub struct LoadgenSuccessResult {
     pub context_id: LoadgenContextID,
 }
 
+// #[rust(no_clone)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[derive(schemars::JsonSchema)]
@@ -220,6 +221,7 @@ impl LoadgenResult {
     }
 }
 
+// #[rust(no_clone)]
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]

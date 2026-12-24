@@ -29,6 +29,10 @@ use ::serde::{Deserialize, Serialize};
 /// The hash that commits to a batch is
 /// `sha256(cxs(DomainSeparator("ParallelBatch")) || cxs(BatchCommit))`, of the
 /// [`BatchCommit`] made from the batch.
+//
+// A batch can hold a whole block's transactions, so Rust shares one, or a type
+// that holds one, rather than clone it.
+// #[rust(no_clone)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[derive(schemars::JsonSchema)]
@@ -81,6 +85,7 @@ pub struct BatchCommit {
     pub segment_hashes: VecM<SHA256Hash>,
 }
 
+//  #[rust(no_clone)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[derive(schemars::JsonSchema)]
@@ -119,6 +124,7 @@ impl DerefMut for ParallelSignedTransactionBatch {
     }
 }
 
+//  #[rust(no_clone)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[derive(schemars::JsonSchema)]
@@ -157,6 +163,7 @@ impl DerefMut for ParallelSignedTransactionHashBatch {
     }
 }
 
+//  #[rust(no_clone)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[derive(schemars::JsonSchema)]

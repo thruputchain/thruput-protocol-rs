@@ -27,6 +27,7 @@ use ::serde::{Deserialize, Serialize};
 /// missing and fetches the proposer's encoding.
 ///
 /// Travels on network.
+// #[rust(no_clone)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[derive(schemars::JsonSchema)]
@@ -132,6 +133,7 @@ pub struct ProposalTxsCommit {
 ///
 /// Does not travel on network: nodes reconstruct it from a `ConsensusValue`
 /// and its `ProposalTxs`.
+// #[rust(no_clone)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[derive(schemars::JsonSchema)]

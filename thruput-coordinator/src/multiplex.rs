@@ -69,6 +69,19 @@ impl core::fmt::Display for MultiplexMessageType {
     }
 }
 
+// A basis that a validator disseminates.
+//  #[rust(no_clone)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(ReadXDR, WriteXDR, ConstXDRSize)]
+#[xdr(untrusted)]
+#[derive(schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[repr(C)]
+pub struct DisseminatedBasis {
+    pub basis: ConsensusBasis,
+}
+
+// #[rust(no_clone)]
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
@@ -81,7 +94,7 @@ pub enum MultiplexMessage {
         submitted: SubmittedTransactions,
     } = MultiplexMessageType::MultiplexMessageSubmittedTxs.0 as i32,
     MultiplexMessageConsensusBasis {
-        basis: ConsensusBasis,
+        basis: xdrs::Untrusted<DisseminatedBasis>,
     } = MultiplexMessageType::MultiplexMessageConsensusBasis.0 as i32,
     MultiplexMessageEnvelope {
         envelope: xdrs::Untrusted<BristleconeEnvelope>,
