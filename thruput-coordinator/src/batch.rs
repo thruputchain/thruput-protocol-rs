@@ -18,6 +18,7 @@ use ::serde::{Deserialize, Serialize};
 
 // clang-format on
 // A "batch" contains a set of proposed transactions.
+// #[rust(no_clone)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[derive(schemars::JsonSchema)]

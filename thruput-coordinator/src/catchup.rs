@@ -16,6 +16,7 @@ use xdrs::*;
 #[cfg(feature = "serde")]
 use ::serde::{Deserialize, Serialize};
 
+// #[rust(no_clone)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[derive(schemars::JsonSchema)]
@@ -59,6 +60,7 @@ pub struct SignedCatchupBlocksRequest {
     pub request: CatchupBlocksRequest,
 }
 
+// #[rust(no_clone)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[derive(schemars::JsonSchema)]
@@ -69,6 +71,7 @@ pub struct CatchupBlocksResult {
     pub blocks: VecM<CatchupBlock>,
 }
 
+//  #[rust(no_clone)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[xdr(untrusted)]
