@@ -2,7 +2,6 @@
 //! for or whom it came from.
 
 use sha2::{Digest as _, Sha256};
-use std::num::NonZeroUsize;
 use thruput_coordinator::commitment::proposal_txs_hash;
 use thruput_coordinator::{
     BlockHeight, CatchupBlock, CatchupSpan, ConsensusBasis,
@@ -57,7 +56,7 @@ fn basis(blocks: i64) -> ConsensusBasis {
     basis.proposal_txs.signed_hash = one(1).into();
     basis.proposal_txs.nondeterministic_data = one(2).into();
     basis.value.proposal_txs_hash =
-        proposal_txs_hash(&basis.proposal_txs, NonZeroUsize::MIN).unwrap();
+        proposal_txs_hash(&basis.proposal_txs).unwrap();
     basis
 }
 

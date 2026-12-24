@@ -1,4 +1,3 @@
-use std::num::NonZeroUsize;
 use thruput_coordinator::commitment::{
     parallel_batch_hash, proposal_txs_hash,
 };
@@ -17,8 +16,7 @@ fn hex(hash: &[u8; 32]) -> String {
 }
 
 /// Shared with hogd's `Mempool.ParallelBatchHashGoldenVectors` and chuckd's
-/// `TestHashParallelBatchVectors`. The 64 segments of the last batch differ
-/// in size and outnumber the threads, however many there are.
+/// `TestHashParallelBatchVectors`.
 #[test]
 fn parallel_batch_hash_golden_vectors() {
     let mut sizes = vec![300, 70000];
@@ -40,11 +38,8 @@ fn parallel_batch_hash_golden_vectors() {
         ),
     ];
     for (batch, expected) in vectors {
-        for threads in [1, 3, 20] {
-            let threads = NonZeroUsize::new(threads).unwrap();
-            let hash = parallel_batch_hash(&batch, threads).unwrap();
-            assert_eq!(hex(&hash), expected);
-        }
+        let hash = parallel_batch_hash(&batch).unwrap();
+        assert_eq!(hex(&hash), expected);
     }
 }
 
@@ -63,7 +58,7 @@ fn proposal_txs_hash_golden_vector() {
         nondeterministic_data: batch(&[1], &[4], &[0xde, 0xad, 0xbe, 0xef])
             .into(),
     };
-    let hash = proposal_txs_hash(&proposal_txs, NonZeroUsize::MIN).unwrap();
+    let hash = proposal_txs_hash(&proposal_txs).unwrap();
     assert_eq!(
         hex(&hash),
         "556af4478a82e4991f0e5942afce8b66e6834cb4ecf88265d8aca7485d2d3ea3"
@@ -73,5 +68,5 @@ fn proposal_txs_hash_golden_vector() {
 #[test]
 fn a_batch_whose_segments_do_not_add_up_has_no_hash() {
     let batch = batch(&[1, 1], &[4, 5], &[0; 8]);
-    assert!(parallel_batch_hash(&batch, NonZeroUsize::MIN).is_err());
+    assert!(parallel_batch_hash(&batch).is_err());
 }

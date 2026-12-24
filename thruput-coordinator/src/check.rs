@@ -6,6 +6,11 @@
 //! or the validator a payload came from. Everything else, signatures and
 //! hashes included, is checked here. A receiver decides on a value's
 //! claims whether to check it at all.
+//!
+//! A check runs on the calling thread and spawns none. One that hashes
+//! transactions ([`DisseminatedBasis`], [`RepairedTxs`], [`RepairedProposal`]
+//! and [`RepairedBlocks`]) can take tens of milliseconds a block, so an async
+//! receiver runs it off its runtime's workers and bounds how many run at once.
 
 use crate::{
     BlockHeight, BristleconeEnvelope, BristleconeSignedQuorumSetSnapshot,
@@ -19,7 +24,6 @@ use crate::{
 use anyhow::{Context as _, bail, ensure};
 use sha2::{Digest as _, Sha256};
 use std::collections::HashSet;
-use std::num::NonZeroUsize;
 use thruput_xdr::domain_separator::DOGWOOD_DELIVERY;
 
 /// The ID of the validator whose key is `key`: the SHA-256 hash of the
@@ -355,11 +359,8 @@ impl xdrs::Claims for BristleconeSignedValidatorInfoSnapshot {
     }
 }
 
-/// The most threads that hash one batch of a basis under check.
-const HASH_THREADS: NonZeroUsize = NonZeroUsize::new(20).unwrap();
-
 /// Whether `basis` holds the transactions that its value commits to, at a
-/// valid height.
+/// valid height. Hashes them all on the calling thread.
 fn check_basis(basis: &ConsensusBasis) -> anyhow::Result<()> {
     let height = basis.value.proposal_header.block_height;
     ensure!(height.as_blocks() >= 0, "negative block height {height}");
@@ -372,7 +373,7 @@ fn check_basis(basis: &ConsensusBasis) -> anyhow::Result<()> {
         txs == data,
         "{txs} transactions with nondeterministic data for {data}"
     );
-    let hash = proposal_txs_hash(proposal_txs, HASH_THREADS)?;
+    let hash = proposal_txs_hash(proposal_txs)?;
     ensure!(
         hash == basis.value.proposal_txs_hash,
         "the transactions are not the ones the value commits to"
