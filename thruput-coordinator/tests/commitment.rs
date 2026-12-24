@@ -92,13 +92,14 @@ fn a_hash_does_not_depend_on_the_workers() {
     let bytes: Vec<u8> = (0..sizes.iter().sum())
         .map(|j: u32| (j % 251) as u8)
         .collect();
-    let batch = batch(&vec![1; sizes.len()], &sizes, &bytes);
+    let new_batch = || batch(&vec![1; sizes.len()], &sizes, &bytes);
+    let batch = new_batch();
     let alone = parallel_batch_hash(&batch, &CallingThread).unwrap();
     assert_eq!(parallel_batch_hash(&batch, &AllButTheLast), Ok(alone));
 
     let proposal_txs = ProposalTxs {
         ext: ExtensionPoint::_0,
-        signed_hash: batch.clone().into(),
+        signed_hash: new_batch().into(),
         nondeterministic_data: batch.into(),
     };
     let alone = proposal_txs_hash(&proposal_txs, &CallingThread).unwrap();

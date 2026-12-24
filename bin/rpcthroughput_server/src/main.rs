@@ -22,7 +22,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
     let server = thruput_rpc_driver::RpcServer::new(listener, service_map);
 
-    let _ = server.start().await;
+    let _handle = server.spawn();
 
     println!(
         "RPC Throughput Server running with blank_rpc implementation. Press Ctrl+C to stop."
