@@ -7,8 +7,9 @@ use thruput_coordinator::commitment::proposal_txs_hash;
 use thruput_coordinator::{
     BlockHeight, CatchupBlock, CatchupSpan, ConsensusBasis,
     ConsensusValueHash, DisseminatedBasis, DogwoodRouting, DogwoodTreeNode,
-    MissingBlocks, MissingProposal, MissingTxs, ParallelBatch, RepairedBlocks,
-    RepairedProposal, RepairedTxs, SHA256Hash, SignedTransaction, ValidatorID,
+    ExtensionPoint, MissingBlocks, MissingProposal, MissingTxs, ParallelBatch,
+    ProposalTxs, RepairedBlocks, RepairedProposal, RepairedTxs, SHA256Hash,
+    SignedTransaction, ValidatorID,
 };
 use xdrs::{Untrusted, VecM};
 
@@ -58,12 +59,16 @@ fn basis(blocks: i64) -> ConsensusBasis {
         segment_bytes: VecM(vec![4]),
         xdr: xdrs::BytesM(vec![byte; 4]),
     };
+    let proposal_txs = || ProposalTxs {
+        ext: ExtensionPoint::_0,
+        signed_hash: one(1).into(),
+        nondeterministic_data: one(2).into(),
+    };
     let mut basis: ConsensusBasis = zero();
     basis.value.proposal_header.block_height = height(blocks);
-    basis.proposal_txs.signed_hash = one(1).into();
-    basis.proposal_txs.nondeterministic_data = one(2).into();
     basis.value.proposal_txs_hash =
-        run(proposal_txs_hash(&Arc::new(basis.proposal_txs.clone()))).unwrap();
+        run(proposal_txs_hash(&Arc::new(proposal_txs()))).unwrap();
+    basis.proposal_txs = proposal_txs();
     basis
 }
 
