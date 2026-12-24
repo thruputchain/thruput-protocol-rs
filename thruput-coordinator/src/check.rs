@@ -391,6 +391,16 @@ impl xdrs::Validate for DisseminatedBasis {
     }
 }
 
+/// Claims its height, so that a receiver can drop a basis at a height it has
+/// no use for before the check hashes it.
+impl xdrs::Claims for DisseminatedBasis {
+    type Claimed<'a> = BlockHeight;
+
+    fn claims(&self) -> BlockHeight {
+        self.basis.value.proposal_header.block_height
+    }
+}
+
 /// Repaired transactions are the ones asked for, in the request's order.
 impl xdrs::Validate for RepairedTxs {
     type Context<'a> = MissingTxs;

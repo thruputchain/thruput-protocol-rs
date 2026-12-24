@@ -75,6 +75,12 @@ fn a_disseminated_basis_holds_what_its_value_commits_to() {
     assert_eq!(check(basis(-1)), refused("negative block height -1"));
     assert_eq!(check(swapped(basis(3))), refused(WRONG_TXS));
 
+    // The height shows before the check, whatever the check would say.
+    let unchecked = Untrusted::new(DisseminatedBasis {
+        basis: swapped(basis(3)),
+    });
+    assert_eq!(unchecked.claims(), height(3));
+
     let mut miscounted = basis(3);
     miscounted.proposal_txs.signed_hash.segment_tokens.0[0] = 2;
     assert_eq!(
