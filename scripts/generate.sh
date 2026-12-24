@@ -234,6 +234,42 @@ for op in "${operators[@]}"; do
   generate_rpc "protocol/${op}" "thruput-operator"
 done
 
+# A batch holds a block's transactions, up to hundreds of megabytes, so neither
+# ParallelBatch nor a type that contains one is Clone: share one in an Arc, and
+# encode it through xdrs::EncodesAs. A containing type missing here fails to compile.
+no_clone=(
+  thruput-node-types/src/parallel.rs:ParallelBatch
+  thruput-node-types/src/parallel.rs:ParallelSignedTransactionBatch
+  thruput-node-types/src/parallel.rs:ParallelSignedTransactionHashBatch
+  thruput-node-types/src/parallel.rs:ParallelNondeterministicProposalDataBatch
+  thruput-node-types/src/proposal.rs:ProposalTxs
+  thruput-node-types/src/proposal.rs:Proposal
+  thruput-node-types/src/consensus.rs:ConsensusBasis
+  thruput-node-rpc/src/sched_coord.rs:SchedulerProposedBlock
+  thruput-node-rpc/src/sched_coord.rs:SchedulerProposalResult
+  thruput-node-rpc/src/sched_coord.rs:SchedulerValidationBlock
+  thruput-node-rpc/src/sched_coord.rs:SchedulerValidationInput
+  thruput-node-rpc/src/sched_coord.rs:SchedulerValidationResult
+  thruput-coordinator/src/batch.rs:SubmittedTransactions
+  thruput-coordinator/src/catchup.rs:CatchupBlock
+  thruput-coordinator/src/catchup.rs:CatchupBlocksResult
+  thruput-coordinator/src/catchup.rs:SignedCatchupBlocksResult
+  thruput-coordinator/src/loadgen.rs:LoadgenExtension
+  thruput-coordinator/src/loadgen.rs:LoadgenExtensionResult
+  thruput-coordinator/src/multiplex.rs:MultiplexMessage
+  thruput-coordinator/src/repair.rs:RepairedProposal
+  thruput-coordinator/src/repair.rs:SignedRepairedProposal
+  thruput-coordinator/src/repair.rs:RepairedBlocks
+  thruput-coordinator/src/repair.rs:SignedRepairedBlocks
+)
+
+for entry in "${no_clone[@]}"; do
+  TYPE=${entry#*:} perl -0777 -pi -e '
+    s/(#\[derive\()Clone, ([^\n]*\n(?:#\[[^\n]*\n)*pub (?:struct|enum) $ENV{TYPE}\b)/$1$2/
+      or die "no derived Clone to remove from $ENV{TYPE}\n"
+  ' "${out}/${entry%%:*}"
+done
+
 if [[ $out != . ]]; then
   exit 0
 fi

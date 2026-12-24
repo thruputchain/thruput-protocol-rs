@@ -86,7 +86,7 @@ pub struct SignedMissingProposal {
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[derive(schemars::JsonSchema)]
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[repr(C)]
 pub struct RepairedProposal {
     pub basis: Option<ConsensusBasis>,
@@ -96,7 +96,7 @@ pub struct RepairedProposal {
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[xdr(untrusted)]
 #[derive(schemars::JsonSchema)]
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[repr(C)]
 pub struct SignedRepairedProposal {
     pub signature: Signature,
@@ -172,7 +172,7 @@ pub struct SignedMissingBlocks {
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[derive(schemars::JsonSchema)]
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[repr(C)]
 pub struct RepairedBlocks {
     pub blocks: VecM<CatchupBlock>,
@@ -182,7 +182,7 @@ pub struct RepairedBlocks {
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[xdr(untrusted)]
 #[derive(schemars::JsonSchema)]
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[repr(C)]
 pub struct SignedRepairedBlocks {
     pub signature: Signature,

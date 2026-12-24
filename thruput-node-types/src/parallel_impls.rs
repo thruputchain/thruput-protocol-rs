@@ -295,33 +295,32 @@ mod tests {
 
     #[test]
     fn xdr_roundtrip_signed_transaction_batch() {
-        let inner = make_batch(&[(2, &[0xAA, 0xBB, 0xCC])]);
-        let batch = ParallelSignedTransactionBatch::from(inner.clone());
+        let inner = || make_batch(&[(2, &[0xAA, 0xBB, 0xCC])]);
+        let batch = ParallelSignedTransactionBatch::from(inner());
         let encoded = xdrs::cxs::encode(&batch).unwrap();
         let decoded: ParallelSignedTransactionBatch =
             xdrs::cxs::decode(&encoded).unwrap();
-        assert_eq!(*decoded, inner);
+        assert_eq!(*decoded, inner());
     }
 
     #[test]
     fn xdr_roundtrip_signed_transaction_hash_batch() {
-        let inner = make_batch(&[(1, &[0xDE, 0xAD])]);
-        let batch = ParallelSignedTransactionHashBatch::from(inner.clone());
+        let inner = || make_batch(&[(1, &[0xDE, 0xAD])]);
+        let batch = ParallelSignedTransactionHashBatch::from(inner());
         let encoded = xdrs::txs::encode(&batch).unwrap();
         let decoded: ParallelSignedTransactionHashBatch =
             xdrs::txs::decode(&encoded).unwrap();
-        assert_eq!(*decoded, inner);
+        assert_eq!(*decoded, inner());
     }
 
     #[test]
     fn xdr_roundtrip_nondeterministic_proposal_data_batch() {
-        let inner = make_batch(&[(4, &[1; 8]), (3, &[2; 6])]);
-        let batch =
-            ParallelNondeterministicProposalDataBatch::from(inner.clone());
+        let inner = || make_batch(&[(4, &[1; 8]), (3, &[2; 6])]);
+        let batch = ParallelNondeterministicProposalDataBatch::from(inner());
         let encoded = xdrs::cxs::encode(&batch).unwrap();
         let decoded: ParallelNondeterministicProposalDataBatch =
             xdrs::cxs::decode(&encoded).unwrap();
-        assert_eq!(*decoded, inner);
+        assert_eq!(*decoded, inner());
     }
 
     // ── Serde JSON round-trip ───────────────────────────────────────
@@ -347,42 +346,40 @@ mod tests {
     #[cfg(feature = "serde")]
     #[test]
     fn serde_json_roundtrip_newtypes() {
-        let inner = make_batch(&[(1, &[0xFF; 4])]);
+        let inner = || make_batch(&[(1, &[0xFF; 4])]);
 
-        let tx = ParallelSignedTransactionBatch::from(inner.clone());
+        let tx = ParallelSignedTransactionBatch::from(inner());
         let json = serde_json::to_string(&tx).unwrap();
         let decoded: ParallelSignedTransactionBatch =
             serde_json::from_str(&json).unwrap();
-        assert_eq!(*decoded, inner);
+        assert_eq!(*decoded, inner());
 
-        let hash = ParallelSignedTransactionHashBatch::from(inner.clone());
+        let hash = ParallelSignedTransactionHashBatch::from(inner());
         let json = serde_json::to_string(&hash).unwrap();
         let decoded: ParallelSignedTransactionHashBatch =
             serde_json::from_str(&json).unwrap();
-        assert_eq!(*decoded, inner);
+        assert_eq!(*decoded, inner());
 
-        let nd =
-            ParallelNondeterministicProposalDataBatch::from(inner.clone());
+        let nd = ParallelNondeterministicProposalDataBatch::from(inner());
         let json = serde_json::to_string(&nd).unwrap();
         let decoded: ParallelNondeterministicProposalDataBatch =
             serde_json::from_str(&json).unwrap();
-        assert_eq!(*decoded, inner);
+        assert_eq!(*decoded, inner());
     }
 
     // ── Newtype conversions ─────────────────────────────────────────
 
     #[test]
     fn newtype_from_and_into_inner() {
-        let inner = make_batch(&[(5, &[0x01; 10])]);
-        let tx = ParallelSignedTransactionBatch::from(inner.clone());
-        assert_eq!(tx.into_inner(), inner);
+        let inner = || make_batch(&[(5, &[0x01; 10])]);
+        let tx = ParallelSignedTransactionBatch::from(inner());
+        assert_eq!(tx.into_inner(), inner());
 
-        let hash = ParallelSignedTransactionHashBatch::new(inner.clone());
-        assert_eq!(hash.into_inner(), inner);
+        let hash = ParallelSignedTransactionHashBatch::new(inner());
+        assert_eq!(hash.into_inner(), inner());
 
-        let nd =
-            ParallelNondeterministicProposalDataBatch::from(inner.clone());
-        assert_eq!(nd.into_inner(), inner);
+        let nd = ParallelNondeterministicProposalDataBatch::from(inner());
+        assert_eq!(nd.into_inner(), inner());
     }
 
     #[test]
