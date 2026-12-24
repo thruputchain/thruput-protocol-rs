@@ -354,6 +354,29 @@ pub type TransactionHashBatch = VecM<TransactionHash>;
 /// A batch of signed transaction hashes.
 pub type SignedTransactionHashBatch = VecM<SignedTransactionHash>;
 
+/// The largest number of transactions in a block.
+pub const kMaxBlockTransactions: u32 = 1_000_000;
+
+/// The largest encoded size of the transactions in one [`EncodedTransactions`],
+/// which with their lengths fits the nodes' 1 GB limit on an RPC message.
+pub const kMaxEncodedTransactionBytes: u32 = 900_000_000;
+
+/// Signed transactions as their XDR encodings, back to back; the lengths find
+/// each without decoding. A receiver checks that they add up to `encodings`.
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[cfg_attr(feature = "xdrs", derive(ReadXDR, WriteXDR, ConstXDRSize))]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[repr(C)]
+pub struct EncodedTransactions {
+    /// The encoded size in bytes of each [`SignedTransaction`], in order.
+    pub lengths: VecM<u32, kMaxBlockTransactions>,
+    pub encodings: BytesM<kMaxEncodedTransactionBytes>,
+}
+
+/// Every transaction asked for, in that order, or none if any is missing.
+pub type OptEncodedTransactions = Option<EncodedTransactions>;
+
 //------------------------------------------------------------------------------
 // Proposed Transactions and Nondeterministic Data
 //------------------------------------------------------------------------------

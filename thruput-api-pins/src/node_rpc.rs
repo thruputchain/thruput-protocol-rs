@@ -43,9 +43,9 @@ use thruput_xdr::header::ProposalContext;
 use thruput_xdr::network::ProtocolCommit;
 use thruput_xdr::outbound_queue::OutboundMessageBatch;
 use thruput_xdr::transaction::{
-    OptSignedTransactionBatch, ProposedTransaction, ProposedTransactionBatch,
-    SignedTransaction, SignedTransactionBatch, TransactionHash,
-    TransactionHashBatch,
+    OptEncodedTransactions, OptSignedTransactionBatch, ProposedTransaction,
+    ProposedTransactionBatch, SignedTransaction, SignedTransactionBatch,
+    TransactionHash, TransactionHashBatch,
 };
 use thruput_xdr::types::{BlockHeight, ContractAddress};
 use thruput_xdr::validator::ValidatorID;
@@ -884,7 +884,7 @@ pub mod scheduler_coord {
     pub async fn client_schedcoord_lookup_transactions(
         c: &S,
         arg0: &(impl EncodesAs<TransactionHashBatch> + ?Sized),
-    ) -> Result<OptSignedTransactionBatch, RpcError> {
+    ) -> Result<OptEncodedTransactions, RpcError> {
         c.schedcoord_lookup_transactions(arg0).await
     }
     pub async fn client_schedcoord_lookup_transaction_outcomes(
@@ -982,7 +982,7 @@ pub mod scheduler_coord {
     >(
         t: &T,
         arg0: TransactionHashBatch,
-    ) -> Result<impl EncodesAs<OptSignedTransactionBatch>, ProgramError> {
+    ) -> Result<impl EncodesAs<OptEncodedTransactions>, ProgramError> {
         t.schedcoord_lookup_transactions(arg0).await
     }
     pub async fn trait_schedcoord_lookup_transaction_outcomes<

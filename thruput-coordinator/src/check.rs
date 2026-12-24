@@ -2,19 +2,29 @@
 //! ([`xdrs::Validate`]), and what a type shows before it ([`xdrs::Claims`]).
 //!
 //! A check asks the receiver only what it alone knows: the validators it
-//! knows and by which keys ([`KnownValidators`]). Everything else, the
-//! signatures included, is checked here. A receiver decides on a value's
+//! knows and by which keys ([`KnownValidators`]), the request a reply answers,
+//! or the validator a payload came from. Everything else, signatures and
+//! hashes included, is checked here. A receiver decides on a value's
 //! claims whether to check it at all.
+//!
+//! A check starts no thread. One that hashes transactions takes the threads
+//! to share the work with as part of its context ([`Workers`]), and blocks
+//! the calling thread until it is done, so an async receiver runs it off its
+//! runtime's workers.
 
 use crate::{
     BlockHeight, BristleconeEnvelope, BristleconeSignedQuorumSetSnapshot,
-    BristleconeSignedValidatorInfoSnapshot, DogwoodDelivery,
-    DogwoodDeliveryEnvelope, MissingBlocks, MissingProposal, MissingSlot,
-    MissingTxs, Signature, SignedMissingBlocks, SignedMissingProposal,
-    SignedMissingSlot, SignedMissingTxs, TimePoint, ValidatorID,
-    ValidatorPublicKey,
+    BristleconeSignedValidatorInfoSnapshot, ConsensusBasis, DisseminatedBasis,
+    DogwoodDelivery, DogwoodDeliveryEnvelope, DogwoodRouting, DogwoodTree,
+    MissingBlocks, MissingProposal, MissingSlot, MissingTxs, RepairedBlocks,
+    RepairedProposal, RepairedTxs, Signature, SignedMissingBlocks,
+    SignedMissingProposal, SignedMissingSlot, SignedMissingTxs, TimePoint,
+    ValidatorID, ValidatorPublicKey,
+    commitment::{Workers, map, proposal_txs_hash},
 };
+use anyhow::{Context as _, bail, ensure};
 use sha2::{Digest as _, Sha256};
+use std::collections::HashSet;
 use thruput_xdr::domain_separator::DOGWOOD_DELIVERY;
 
 /// The ID of the validator whose key is `key`: the SHA-256 hash of the
@@ -95,18 +105,21 @@ pub trait KnownValidators {
 }
 
 /// Why a value signed by a validator the receiver must know was refused.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum SignerRefused {
     /// The receiver does not know the signer.
+    #[error("the receiver does not know the signer")]
     Unknown { signer: ValidatorID },
     /// The key the receiver knows the signer by hashes to another ID. The
     /// receiver's contract is broken: a signature under any other key proves
     /// nothing about the signer.
+    #[error("the key known for the signer hashes to another ID")]
     KeyMismatch {
         signer: ValidatorID,
         found: ValidatorID,
     },
     /// The signature does not verify under the signer's key.
+    #[error("the signature does not verify under the signer's key")]
     BadSignature { signer: ValidatorID },
 }
 
@@ -175,15 +188,18 @@ impl xdrs::Validate for DogwoodDeliveryEnvelope {
 }
 
 /// Why a repair request was refused.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum RequestRefused {
     /// It names a negative block height.
+    #[error("a negative block height")]
     InvalidHeight,
     /// Its block spans are not each non-empty and ascending with a gap
     /// between each and the next: the one encoding of the heights they cover.
+    #[error("block spans that are not canonical")]
     NonCanonicalSpans,
     /// Its caller failed its check.
-    Caller(SignerRefused),
+    #[error("the caller failed its check")]
+    Caller(#[source] SignerRefused),
 }
 
 /// The block heights a repair request names, which a receiver derives keys
@@ -282,16 +298,18 @@ pub struct SnapshotClaims {
 }
 
 /// Why a discovery snapshot was refused.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum SnapshotRefused {
     /// Validator info signed by a validator other than the one it
     /// describes. Any node may relay a snapshot, but only the validator it
     /// describes may sign it.
+    #[error("signed by a validator other than the one it describes")]
     NotSelfSigned {
         signer: ValidatorID,
         validator: ValidatorID,
     },
     /// Its signature does not verify under the key it names.
+    #[error("the signature does not verify under the signer's key")]
     BadSignature { signer: ValidatorID },
 }
 
@@ -363,4 +381,205 @@ impl xdrs::Claims for BristleconeSignedValidatorInfoSnapshot {
             timestamp: self.validator_snapshot.timestamp,
         }
     }
+}
+
+/// Whether `basis` holds the transactions that its value commits to, at a
+/// valid height.
+fn check_basis(
+    basis: &ConsensusBasis,
+    workers: &dyn Workers,
+) -> anyhow::Result<()> {
+    let height = basis.value.proposal_header.block_height;
+    ensure!(height.as_blocks() >= 0, "negative block height {height}");
+    let proposal_txs = &basis.proposal_txs;
+    let (txs, data) = (
+        proposal_txs.signed_hash.items(),
+        proposal_txs.nondeterministic_data.items(),
+    );
+    ensure!(
+        txs == data,
+        "{txs} transactions with nondeterministic data for {data}"
+    );
+    let hash = proposal_txs_hash(proposal_txs, workers)?;
+    ensure!(
+        hash == basis.value.proposal_txs_hash,
+        "the transactions are not the ones the value commits to"
+    );
+    Ok(())
+}
+
+/// A disseminated basis holds the transactions that its value commits to.
+/// Nothing says who proposed the value: consensus decides on it.
+impl xdrs::Validate for DisseminatedBasis {
+    type Context<'a> = dyn Workers + 'a;
+    type Error = anyhow::Error;
+
+    fn validate(&self, workers: &(dyn Workers + '_)) -> anyhow::Result<()> {
+        check_basis(&self.basis, workers)
+    }
+}
+
+/// Claims its height, so that a receiver can drop a basis at a height it has
+/// no use for before the check hashes it.
+impl xdrs::Claims for DisseminatedBasis {
+    type Claimed<'a> = BlockHeight;
+
+    fn claims(&self) -> BlockHeight {
+        self.basis.value.proposal_header.block_height
+    }
+}
+
+/// What the check of a repair reply consults.
+#[derive(Clone, Copy)]
+pub struct Asked<'a, R> {
+    /// The request that the reply answers.
+    pub request: &'a R,
+    /// The threads that hash what the reply holds.
+    pub workers: &'a dyn Workers,
+}
+
+/// The transactions that one job of a check hashes.
+const JOB_TXS: usize = 1024;
+
+/// Repaired transactions are the ones asked for, in the request's order. A
+/// source that lacks any answers with none, which passes.
+impl xdrs::Validate for RepairedTxs {
+    type Context<'a> = Asked<'a, MissingTxs>;
+    type Error = anyhow::Error;
+
+    fn validate(&self, asked: &Asked<'_, MissingTxs>) -> anyhow::Result<()> {
+        let Asked { request, workers } = *asked;
+        let Some(txs) = &self.txs else {
+            return Ok(());
+        };
+        let asked = &request.signed_tx_hashes;
+        let encodings = txs
+            .split()
+            .context("the lengths do not add up to the encodings")?;
+        ensure!(
+            encodings.len() == asked.len(),
+            "{} transactions where {} were asked for",
+            encodings.len(),
+            asked.len()
+        );
+        let pairs: Vec<_> = encodings.into_iter().zip(asked.iter()).collect();
+        let jobs: Vec<_> = pairs.chunks(JOB_TXS).collect();
+        let mismatches = map(workers, &jobs, |job| {
+            job.iter().position(|(encoding, hash)| {
+                <[u8; 32]>::from(Sha256::digest(encoding)) != ***hash
+            })
+        });
+        let mismatch = mismatches
+            .into_iter()
+            .enumerate()
+            .find_map(|(job, at)| Some(job * JOB_TXS + at?));
+        if let Some(index) = mismatch {
+            bail!("transaction {index} is not the one asked for");
+        }
+        Ok(())
+    }
+}
+
+/// The SHA-256 hash of `value`'s XDR encoding.
+fn sha256_xdr<T: xdrs::WriteXDR>(value: &T) -> [u8; 32] {
+    Sha256::digest(encode(value)).into()
+}
+
+/// A repaired proposal is the basis of the value asked for, at the height
+/// asked for. A source that does not have it answers with none, which
+/// passes.
+impl xdrs::Validate for RepairedProposal {
+    type Context<'a> = Asked<'a, MissingProposal>;
+    type Error = anyhow::Error;
+
+    fn validate(
+        &self,
+        asked: &Asked<'_, MissingProposal>,
+    ) -> anyhow::Result<()> {
+        let Asked { request, workers } = *asked;
+        let Some(basis) = &self.basis else {
+            return Ok(());
+        };
+        let found = basis.value.proposal_header.block_height;
+        let asked = request.block_height;
+        ensure!(
+            found == asked,
+            "a value at height {found} where height {asked} was asked for"
+        );
+        ensure!(
+            sha256_xdr(&basis.value) == **request.value_hash,
+            "the value is not the one asked for"
+        );
+        check_basis(basis, workers)
+    }
+}
+
+/// Repaired blocks are at heights asked for, one at each, and each has a
+/// valid basis. The heights cost no hashing and so come first. Whether a
+/// block's transactions are the ones its basis names shows only once they
+/// are decoded, which is left to the receiver.
+impl xdrs::Validate for RepairedBlocks {
+    type Context<'a> = Asked<'a, MissingBlocks>;
+    type Error = anyhow::Error;
+
+    fn validate(
+        &self,
+        asked: &Asked<'_, MissingBlocks>,
+    ) -> anyhow::Result<()> {
+        let Asked { request, workers } = *asked;
+        let mut heights = HashSet::new();
+        for block in self.blocks.iter() {
+            let height =
+                block.consensus_basis.value.proposal_header.block_height;
+            let requested = request.spans.iter().any(|span| {
+                span.from_block_height <= height
+                    && height < span.to_block_height
+            });
+            ensure!(requested, "no span asked for height {height}");
+            ensure!(heights.insert(height), "two blocks at height {height}");
+        }
+        for block in self.blocks.iter() {
+            let basis = &block.consensus_basis;
+            let height = basis.value.proposal_header.block_height;
+            check_basis(basis, workers)
+                .with_context(|| format!("the block at height {height}"))?;
+        }
+        Ok(())
+    }
+}
+
+/// A routing message holds route trees rooted at the validator it came from.
+impl xdrs::Validate for DogwoodRouting {
+    type Context<'a> = ValidatorID;
+    type Error = anyhow::Error;
+
+    fn validate(&self, source: &ValidatorID) -> anyhow::Result<()> {
+        let invalid =
+            self.routes.iter().position(|r| !is_route_from(source, r));
+        if let Some(index) = invalid {
+            bail!(
+                "route {index} is not a tree of distinct validators rooted \
+                 at the message's source"
+            );
+        }
+        Ok(())
+    }
+}
+
+/// Whether `nodes` lists, in pre-order, exactly one tree of distinct
+/// validators, rooted at `source`.
+fn is_route_from(source: &ValidatorID, nodes: &DogwoodTree) -> bool {
+    if nodes.first().is_none_or(|root| root.node != *source) {
+        return false;
+    }
+    let mut seen = HashSet::with_capacity(nodes.len());
+    // How many subtrees the nodes read so far still call for.
+    let mut due: u64 = 1;
+    for node in nodes.iter() {
+        if due == 0 || !seen.insert(node.node) {
+            return false;
+        }
+        due = due - 1 + u64::from(node.num_children);
+    }
+    due == 0
 }

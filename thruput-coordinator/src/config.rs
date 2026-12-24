@@ -209,6 +209,9 @@ pub struct CoordinatorPoolConfig {
     /// How many heights below the committed tip the block pool keeps in
     /// memory.
     pub block_pool_hotcold_window: u64,
+    /// How many of the latest committed blocks repair requests can be answered
+    /// from. Must exceed `pipeline_length`.
+    pub repair_window: u32,
 }
 
 /// The configuration of a coordinator: what its command line reads from
