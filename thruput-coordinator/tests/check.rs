@@ -1,7 +1,8 @@
 use std::collections::HashMap;
+use std::num::NonZeroU64;
 use thruput_coordinator::check::{
-    KnownValidators, RequestRefused, SignerRefused, SnapshotClaims,
-    SnapshotRefused, dogwood_delivery_message, validator_id,
+    BlockRequestLimits, KnownValidators, RequestRefused, SignerRefused,
+    SnapshotClaims, SnapshotRefused, dogwood_delivery_message, validator_id,
 };
 use thruput_coordinator::{
     BristleconeContent, BristleconeEnvelope, BristleconeNote,
@@ -167,42 +168,48 @@ fn a_request_naming_a_negative_height_is_refused_first() {
     );
 }
 
+/// A block request from `caller` for `spans`, each `[from, to)`, signed by
+/// `signer`.
+fn block_request(
+    caller: &Validator,
+    spans: &[(i64, i64)],
+    signer: &Validator,
+) -> SignedMissingBlocks {
+    let height = thruput_coordinator::BlockHeight::from_blocks;
+    let missing_blocks = MissingBlocks {
+        spans: xdrs::VecM(
+            spans
+                .iter()
+                .map(|&(from, to)| thruput_coordinator::CatchupSpan {
+                    from_block_height: height(from),
+                    to_block_height: height(to),
+                })
+                .collect(),
+        ),
+    };
+    SignedMissingBlocks {
+        signer: caller.id(),
+        signature: signer.sign(&missing_blocks),
+        missing_blocks,
+    }
+}
+
 /// A block request's spans must be non-empty and ascending with a gap
 /// between each and the next, so that it names each height once. That is
 /// checked before its signature: this one's signature is not its caller's.
 #[test]
 fn a_block_request_must_name_its_spans_canonically() {
     let (v1, v2) = (Validator::new(1), Validator::new(2));
-    let request = |spans: &[(i64, i64)], signer: &Validator| {
-        let missing_blocks = MissingBlocks {
-            spans:
-                xdrs::VecM(
-                    spans
-                        .iter()
-                        .map(|&(from, to)| thruput_coordinator::CatchupSpan {
-                            from_block_height:
-                                thruput_coordinator::BlockHeight::from_blocks(
-                                    from,
-                                ),
-                            to_block_height:
-                                thruput_coordinator::BlockHeight::from_blocks(
-                                    to,
-                                ),
-                        })
-                        .collect(),
-                ),
-        };
-        SignedMissingBlocks {
-            signer: v1.id(),
-            signature: signer.sign(&missing_blocks),
-            missing_blocks,
-        }
-    };
     let known = Known::of(&[&v1]);
+    let limits = BlockRequestLimits {
+        known: &known,
+        max_heights: NonZeroU64::MAX,
+    };
 
     for spans in [&[][..], &[(1, 3)], &[(1, 3), (5, 8)]] {
+        let request = block_request(&v1, spans, &v1);
         assert!(
-            Untrusted::new(request(spans, &v1)).validate(&known).is_ok(),
+            Untrusted::new(request).validate(&limits).is_ok(),
             "{spans:?}"
         );
     }
@@ -219,8 +226,34 @@ fn a_block_request_must_name_its_spans_canonically() {
         &descending,
     ] {
         assert_eq!(
-            refusal(request(spans, &v2), &known),
+            refusal(block_request(&v1, spans, &v2), &limits),
             RequestRefused::NonCanonicalSpans,
+            "{spans:?}"
+        );
+    }
+}
+
+/// A block request may cover at most the receiver's limit of heights across
+/// its spans, checked before its signature.
+#[test]
+fn a_block_request_covers_at_most_the_receivers_limit() {
+    let (v1, v2) = (Validator::new(1), Validator::new(2));
+    let known = Known::of(&[&v1]);
+    let limits = BlockRequestLimits {
+        known: &known,
+        max_heights: NonZeroU64::new(10).unwrap(),
+    };
+
+    let at_the_limit = [(0, 4), (5, 11)];
+    assert!(
+        Untrusted::new(block_request(&v1, &at_the_limit, &v1))
+            .validate(&limits)
+            .is_ok()
+    );
+    for spans in [&[(0, 4), (5, 12)][..], &[(0, i64::MAX)]] {
+        assert_eq!(
+            refusal(block_request(&v1, spans, &v2), &limits),
+            RequestRefused::TooManyHeights,
             "{spans:?}"
         );
     }
