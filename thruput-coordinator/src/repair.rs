@@ -152,13 +152,19 @@ pub struct SignedRepairedSlot {
 }
 
 // missing block structures (v2)
+// The most spans a block request names. Each covers at least one height, and a
+// catchup asks for at most this many heights at a time.
+pub const kRepairMaxBlockSpans: u32 = 1000;
+
+// Its spans ascend, none empty, each from_block_height above the previous span's
+// to_block_height, so that they name each height once.
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[derive(schemars::JsonSchema)]
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[repr(C)]
 pub struct MissingBlocks {
-    pub spans: VecM<CatchupSpan>,
+    pub spans: VecM<CatchupSpan, kRepairMaxBlockSpans>,
 }
 
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
