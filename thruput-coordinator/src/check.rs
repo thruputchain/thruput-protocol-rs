@@ -25,6 +25,7 @@ use crate::{
 use anyhow::{Context as _, bail, ensure};
 use sha2::{Digest as _, Sha256};
 use std::collections::HashSet;
+use std::num::NonZeroU64;
 use thruput_xdr::domain_separator::DOGWOOD_DELIVERY;
 
 /// The ID of the validator whose key is `key`: the SHA-256 hash of the
@@ -197,6 +198,10 @@ pub enum RequestRefused {
     /// between each and the next: the one encoding of the heights they cover.
     #[error("block spans that are not canonical")]
     NonCanonicalSpans,
+    /// Its block spans cover more heights than the receiver serves for one
+    /// request.
+    #[error("block spans that cover too many heights")]
+    TooManyHeights,
     /// Its caller failed its check.
     #[error("the caller failed its check")]
     Caller(#[source] SignerRefused),
@@ -206,12 +211,6 @@ pub enum RequestRefused {
 /// from.
 trait RequestedHeights {
     fn heights(&self) -> impl Iterator<Item = BlockHeight>;
-
-    /// Whether it names its heights in their one encoding. Only a block
-    /// request names them in spans that could repeat one.
-    fn canonical(&self) -> bool {
-        true
-    }
 }
 
 impl RequestedHeights for MissingTxs {
@@ -240,7 +239,9 @@ impl RequestedHeights for MissingBlocks {
             .iter()
             .flat_map(|span| [span.from_block_height, span.to_block_height])
     }
+}
 
+impl MissingBlocks {
     fn canonical(&self) -> bool {
         let mut end = None;
         self.spans.0.iter().all(|span| {
@@ -250,11 +251,56 @@ impl RequestedHeights for MissingBlocks {
             canonical
         })
     }
+
+    /// How many heights its spans cover, if that fits a `u64`. The spans must
+    /// be canonical.
+    fn covered(&self) -> Option<u64> {
+        self.spans.0.iter().try_fold(0u64, |covered, span| {
+            let width = span
+                .to_block_height
+                .checked_blocks_since(span.from_block_height)?;
+            covered.checked_add(u64::try_from(width).ok()?)
+        })
+    }
 }
 
-/// Each signed repair request: every height it names is non-negative and
-/// named once, which costs no signature check and so comes first, and its
-/// caller is a validator the receiver knows, who signed it.
+/// What a receiver checks a block request against: the validators it knows,
+/// and the most heights it serves for one request.
+pub struct BlockRequestLimits<'a> {
+    pub known: &'a (dyn KnownValidators + 'a),
+    pub max_heights: NonZeroU64,
+}
+
+/// Whether `signer`, a validator `known` knows, signed `payload`.
+fn signed_by<T: xdrs::WriteXDR>(
+    known: &dyn KnownValidators,
+    signer: ValidatorID,
+    payload: &T,
+    signature: &Signature,
+) -> Result<(), RequestRefused> {
+    let key = signer_key(known, signer).map_err(RequestRefused::Caller)?;
+    if verifies_xdr(&key, payload, signature) {
+        Ok(())
+    } else {
+        Err(RequestRefused::Caller(SignerRefused::BadSignature {
+            signer,
+        }))
+    }
+}
+
+fn non_negative(
+    request: &impl RequestedHeights,
+) -> Result<(), RequestRefused> {
+    if request.heights().all(|height| height.as_blocks() >= 0) {
+        Ok(())
+    } else {
+        Err(RequestRefused::InvalidHeight)
+    }
+}
+
+/// Each signed repair request: every height it names is non-negative, which
+/// costs no signature check and so comes first, and its caller is a
+/// validator the receiver knows, who signed it.
 macro_rules! signed_request {
     ($($signed:ident . $payload:ident),* $(,)?) => {$(
         impl xdrs::Validate for $signed {
@@ -262,20 +308,8 @@ macro_rules! signed_request {
             type Error = RequestRefused;
 
             fn validate(&self, known: &(dyn KnownValidators + '_)) -> Result<(), RequestRefused> {
-                if !self.$payload.heights().all(|height| height.as_blocks() >= 0) {
-                    return Err(RequestRefused::InvalidHeight);
-                }
-                if !self.$payload.canonical() {
-                    return Err(RequestRefused::NonCanonicalSpans);
-                }
-                let key = signer_key(known, self.signer).map_err(RequestRefused::Caller)?;
-                if verifies_xdr(&key, &self.$payload, &self.signature) {
-                    Ok(())
-                } else {
-                    Err(RequestRefused::Caller(SignerRefused::BadSignature {
-                        signer: self.signer,
-                    }))
-                }
+                non_negative(&self.$payload)?;
+                signed_by(known, self.signer, &self.$payload, &self.signature)
             }
         }
     )*};
@@ -285,7 +319,32 @@ signed_request! {
     SignedMissingTxs.missing_txs,
     SignedMissingProposal.missing_proposal,
     SignedMissingSlot.missing_slot,
-    SignedMissingBlocks.missing_blocks,
+}
+
+/// A signed block request: as each repair request, and its spans also name
+/// each height once and cover at most the receiver's limit, all before the
+/// signature is checked.
+impl xdrs::Validate for SignedMissingBlocks {
+    type Context<'a> = BlockRequestLimits<'a>;
+    type Error = RequestRefused;
+
+    fn validate(
+        &self,
+        limits: &BlockRequestLimits<'_>,
+    ) -> Result<(), RequestRefused> {
+        let request = &self.missing_blocks;
+        non_negative(request)?;
+        if !request.canonical() {
+            return Err(RequestRefused::NonCanonicalSpans);
+        }
+        if request
+            .covered()
+            .is_none_or(|covered| covered > limits.max_heights.get())
+        {
+            return Err(RequestRefused::TooManyHeights);
+        }
+        signed_by(limits.known, self.signer, request, &self.signature)
+    }
 }
 
 /// What a discovery snapshot claims: the validator that signed it, which a
