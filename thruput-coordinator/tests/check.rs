@@ -9,9 +9,10 @@ use thruput_coordinator::{
     BristleconeSignedQuorumSetSnapshot,
     BristleconeSignedValidatorInfoSnapshot, BristleconeValidatorInfoSnapshot,
     DogwoodDelivery, DogwoodDeliveryEnvelope, DogwoodRoute, Ed25519PublicKey,
-    Ed25519Signature, MissingProposal, MlDsa65PublicKey, MlDsa65Signature,
-    Signature, SignedMissingProposal, TimePoint, ValidatorID,
-    ValidatorPublicInfo, ValidatorPublicKey, WireBristleconeQuorumSet,
+    Ed25519Signature, MissingBlocks, MissingProposal, MlDsa65PublicKey,
+    MlDsa65Signature, Signature, SignedMissingBlocks, SignedMissingProposal,
+    TimePoint, ValidatorID, ValidatorPublicInfo, ValidatorPublicKey,
+    WireBristleconeQuorumSet,
 };
 use xdrs::Untrusted;
 
@@ -164,6 +165,65 @@ fn a_request_naming_a_negative_height_is_refused_first() {
         refusal(request(3, &v1), &Known::default()),
         RequestRefused::Caller(SignerRefused::Unknown { signer: v1.id() })
     );
+}
+
+/// A block request's spans must be non-empty and ascending with a gap
+/// between each and the next, so that it names each height once. That is
+/// checked before its signature: this one's signature is not its caller's.
+#[test]
+fn a_block_request_must_name_its_spans_canonically() {
+    let (v1, v2) = (Validator::new(1), Validator::new(2));
+    let request = |spans: &[(i64, i64)], signer: &Validator| {
+        let missing_blocks = MissingBlocks {
+            spans:
+                xdrs::VecM(
+                    spans
+                        .iter()
+                        .map(|&(from, to)| thruput_coordinator::CatchupSpan {
+                            from_block_height:
+                                thruput_coordinator::BlockHeight::from_blocks(
+                                    from,
+                                ),
+                            to_block_height:
+                                thruput_coordinator::BlockHeight::from_blocks(
+                                    to,
+                                ),
+                        })
+                        .collect(),
+                ),
+        };
+        SignedMissingBlocks {
+            signer: v1.id(),
+            signature: signer.sign(&missing_blocks),
+            missing_blocks,
+        }
+    };
+    let known = Known::of(&[&v1]);
+
+    for spans in [&[][..], &[(1, 3)], &[(1, 3), (5, 8)]] {
+        assert!(
+            Untrusted::new(request(spans, &v1)).validate(&known).is_ok(),
+            "{spans:?}"
+        );
+    }
+    let repeated = [(1, 3), (1, 3)];
+    let overlapping = [(1, 4), (3, 6)];
+    let touching = [(1, 3), (3, 5)];
+    let descending = [(5, 8), (1, 3)];
+    for spans in [
+        &[(3, 3)][..],
+        &[(5, 3)],
+        &repeated,
+        &overlapping,
+        &touching,
+        &descending,
+    ] {
+        assert_eq!(
+            refusal(request(spans, &v2), &known),
+            RequestRefused::NonCanonicalSpans,
+            "{spans:?}"
+        );
+    }
 }
 
 /// The all-zero delivery, the shortest the encoding admits.
