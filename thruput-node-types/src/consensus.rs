@@ -58,6 +58,7 @@ pub struct ConsensusValue {
 /// Consensus agrees only on `value`; the basis has no consensus identity of its own.
 ///
 /// Travels on network.
+// #[rust(no_clone)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[derive(schemars::JsonSchema)]
