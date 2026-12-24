@@ -80,25 +80,25 @@ pub mod repair {
     pub async fn client_repair_missing_txs(
         c: &S,
         arg0: &(impl EncodesAs<SignedMissingTxs> + ?Sized),
-    ) -> Result<RepairedTxs, RpcError> {
+    ) -> Result<xdrs::Untrusted<RepairedTxs>, RpcError> {
         c.repair_missing_txs(arg0).await
     }
     pub async fn client_repair_missing_proposal(
         c: &S,
         arg0: &(impl EncodesAs<SignedMissingProposal> + ?Sized),
-    ) -> Result<RepairedProposal, RpcError> {
+    ) -> Result<xdrs::Untrusted<RepairedProposal>, RpcError> {
         c.repair_missing_proposal(arg0).await
     }
     pub async fn client_repair_missing_slot(
         c: &S,
         arg0: &(impl EncodesAs<SignedMissingSlot> + ?Sized),
-    ) -> Result<RepairedSlot, RpcError> {
+    ) -> Result<xdrs::Untrusted<RepairedSlot>, RpcError> {
         c.repair_missing_slot(arg0).await
     }
     pub async fn client_repair_missing_blocks(
         c: &S,
         arg0: &(impl EncodesAs<SignedMissingBlocks> + ?Sized),
-    ) -> Result<RepairedBlocks, RpcError> {
+    ) -> Result<xdrs::Untrusted<RepairedBlocks>, RpcError> {
         c.repair_missing_blocks(arg0).await
     }
 
