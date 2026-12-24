@@ -3,9 +3,6 @@
 
 use sha2::{Digest as _, Sha256};
 use std::sync::Arc;
-use thruput_coordinator::check::{
-    disseminated_basis, repaired_blocks, repaired_proposal, repaired_txs,
-};
 use thruput_coordinator::commitment::proposal_txs_hash;
 use thruput_coordinator::{
     BlockHeight, CatchupBlock, CatchupSpan, ConsensusBasis,
@@ -80,7 +77,7 @@ fn swapped(mut basis: ConsensusBasis) -> ConsensusBasis {
 fn a_disseminated_basis_holds_what_its_value_commits_to() {
     let check = |basis| {
         let basis = Untrusted::new(DisseminatedBasis { basis });
-        outcome(run(disseminated_basis(basis)))
+        outcome(run(basis.validate_async(&())))
     };
 
     assert_eq!(check(basis(0)), Ok(()));
@@ -119,7 +116,7 @@ fn a_repaired_proposal_is_the_one_asked_for() {
     let hash = sha256(&basis(3).value);
     let reply = |basis| RepairedProposal { basis };
     let check = |reply, request: &MissingProposal| {
-        outcome(run(repaired_proposal(Untrusted::new(reply), request)))
+        outcome(run(Untrusted::new(reply).validate_async(request)))
     };
 
     assert_eq!(check(reply(Some(basis(3))), &request(3, hash)), Ok(()));
@@ -158,7 +155,7 @@ fn repaired_blocks_are_at_distinct_heights_asked_for() {
         });
         let blocks = VecM(blocks.collect());
         let reply = Untrusted::new(RepairedBlocks { blocks });
-        outcome(run(repaired_blocks(reply, &request)))
+        outcome(run(reply.validate_async(&request)))
     };
 
     assert_eq!(check(vec![]), Ok(()));
@@ -190,7 +187,7 @@ fn repaired_transactions_are_the_ones_asked_for_in_order() {
     };
     let check = |txs| {
         let reply = Untrusted::new(RepairedTxs { txs: VecM(txs) });
-        outcome(run(repaired_txs(reply, &request)))
+        outcome(run(reply.validate_async(&request)))
     };
 
     assert_eq!(check(vec![first.clone(), second.clone()]), Ok(()));

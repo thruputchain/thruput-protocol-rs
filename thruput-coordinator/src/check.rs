@@ -7,11 +7,9 @@
 //! hashes included, is checked here. A receiver decides on a value's
 //! claims whether to check it at all.
 //!
-//! The checks that hash transactions are async functions in place of
-//! [`xdrs::Validate`] impls: [`disseminated_basis`], [`repaired_txs`],
-//! [`repaired_proposal`] and [`repaired_blocks`]. Each takes the untrusted
-//! value, spreads the hashing over tasks of the Tokio runtime it runs on,
-//! and answers the value once checked.
+//! The checks that hash transactions are [`xdrs::ValidateAsync`] impls: they
+//! spread the hashing over tasks of the Tokio runtime they run on. The
+//! others are [`xdrs::Validate`] impls.
 
 use crate::{
     BlockHeight, BristleconeEnvelope, BristleconeSignedQuorumSetSnapshot,
@@ -30,7 +28,6 @@ use std::num::NonZeroU64;
 use std::sync::Arc;
 use thruput_xdr::domain_separator::DOGWOOD_DELIVERY;
 use tokio::task::yield_now;
-use xdrs::Untrusted;
 
 /// The ID of the validator whose key is `key`: the SHA-256 hash of the
 /// key's XDR encoding, scheme discriminant included. A key hashes to
@@ -482,14 +479,17 @@ fn unshare<T>(value: Arc<T>) -> T {
     Arc::into_inner(value).expect("a check's tasks let go of its value")
 }
 
-/// Checks a disseminated basis: it holds the transactions that its value
-/// commits to. Nothing says who proposed the value: consensus decides on it.
-pub async fn disseminated_basis(
-    basis: Untrusted<DisseminatedBasis>,
-) -> anyhow::Result<ConsensusBasis> {
-    let basis = Arc::new(basis.into_unvalidated().basis);
-    check_basis(&basis, |basis| basis).await?;
-    Ok(unshare(basis))
+/// A disseminated basis holds the transactions that its value commits to.
+/// Nothing says who proposed the value: consensus decides on it.
+impl xdrs::ValidateAsync for DisseminatedBasis {
+    type Context<'a> = ();
+    type Error = anyhow::Error;
+
+    async fn validate_async(self, (): &()) -> anyhow::Result<Self> {
+        let payload = Arc::new(self);
+        check_basis(&payload, |payload: &Self| &payload.basis).await?;
+        Ok(unshare(payload))
+    }
 }
 
 /// Claims its height, so that a receiver can drop a basis at a height it has
@@ -505,51 +505,55 @@ impl xdrs::Claims for DisseminatedBasis {
 /// The most transactions that a task hashes before it yields.
 const JOB_TXS: usize = 64;
 
-/// Checks repaired transactions: they are the ones asked for, in the
-/// request's order.
-pub async fn repaired_txs(
-    reply: Untrusted<RepairedTxs>,
-    request: &MissingTxs,
-) -> anyhow::Result<RepairedTxs> {
-    let reply = Arc::new(reply.into_unvalidated());
-    let asked = &request.signed_tx_hashes;
-    ensure!(
-        reply.txs.len() == asked.len(),
-        "{} transactions where {} were asked for",
-        reply.txs.len(),
-        asked.len()
-    );
-    let hashes = {
-        let reply = Arc::clone(&reply);
-        map(asked.len().div_ceil(JOB_TXS), move |job| {
+/// Repaired transactions are the ones asked for, in the request's order.
+impl xdrs::ValidateAsync for RepairedTxs {
+    type Context<'a> = MissingTxs;
+    type Error = anyhow::Error;
+
+    async fn validate_async(
+        self,
+        request: &MissingTxs,
+    ) -> anyhow::Result<Self> {
+        let reply = Arc::new(self);
+        let asked = &request.signed_tx_hashes;
+        ensure!(
+            reply.txs.len() == asked.len(),
+            "{} transactions where {} were asked for",
+            reply.txs.len(),
+            asked.len()
+        );
+        let hashes = {
             let reply = Arc::clone(&reply);
-            async move {
-                let txs = reply.txs.chunks(JOB_TXS).nth(job);
-                let mut hashes = Vec::with_capacity(JOB_TXS);
-                let mut bytes = 0;
-                for tx in txs.unwrap_or_default() {
-                    let tx = encode(tx);
-                    bytes += tx.len();
-                    if bytes > PIECE_BYTES {
-                        yield_now().await;
-                        bytes = tx.len();
+            map(asked.len().div_ceil(JOB_TXS), move |job| {
+                let reply = Arc::clone(&reply);
+                async move {
+                    let txs = reply.txs.chunks(JOB_TXS).nth(job);
+                    let mut hashes = Vec::with_capacity(JOB_TXS);
+                    let mut bytes = 0;
+                    for tx in txs.unwrap_or_default() {
+                        let tx = encode(tx);
+                        bytes += tx.len();
+                        if bytes > PIECE_BYTES {
+                            yield_now().await;
+                            bytes = tx.len();
+                        }
+                        hashes.push(hash_bytes(&tx).await);
                     }
-                    hashes.push(hash_bytes(&tx).await);
+                    hashes
                 }
-                hashes
-            }
-        })
-        .await
-    };
-    let mismatch = hashes
-        .iter()
-        .flatten()
-        .zip(asked.iter())
-        .position(|(found, asked)| found != asked);
-    if let Some(index) = mismatch {
-        bail!("transaction {index} is not the one asked for");
+            })
+            .await
+        };
+        let mismatch = hashes
+            .iter()
+            .flatten()
+            .zip(asked.iter())
+            .position(|(found, asked)| found != asked);
+        if let Some(index) = mismatch {
+            bail!("transaction {index} is not the one asked for");
+        }
+        Ok(unshare(reply))
     }
-    Ok(unshare(reply))
 }
 
 /// The SHA-256 hash of `value`'s XDR encoding.
@@ -557,59 +561,73 @@ fn sha256_xdr<T: xdrs::WriteXDR>(value: &T) -> [u8; 32] {
     Sha256::digest(encode(value)).into()
 }
 
-/// Checks a repaired proposal: it is the basis of the value asked for, at
-/// the height asked for. A source that does not have it answers with none,
-/// which passes.
-pub async fn repaired_proposal(
-    reply: Untrusted<RepairedProposal>,
-    request: &MissingProposal,
-) -> anyhow::Result<Option<ConsensusBasis>> {
-    let Some(basis) = reply.into_unvalidated().basis else {
-        return Ok(None);
-    };
-    let found = basis.value.proposal_header.block_height;
-    let asked = request.block_height;
-    ensure!(
-        found == asked,
-        "a value at height {found} where height {asked} was asked for"
-    );
-    ensure!(
-        sha256_xdr(&basis.value) == **request.value_hash,
-        "the value is not the one asked for"
-    );
-    let basis = Arc::new(basis);
-    check_basis(&basis, |basis| basis).await?;
-    Ok(Some(unshare(basis)))
+/// A repaired proposal is the basis of the value asked for, at the height
+/// asked for. A source that does not have it answers with none, which
+/// passes.
+impl xdrs::ValidateAsync for RepairedProposal {
+    type Context<'a> = MissingProposal;
+    type Error = anyhow::Error;
+
+    async fn validate_async(
+        self,
+        request: &MissingProposal,
+    ) -> anyhow::Result<Self> {
+        let Some(basis) = self.basis else {
+            return Ok(self);
+        };
+        let found = basis.value.proposal_header.block_height;
+        let asked = request.block_height;
+        ensure!(
+            found == asked,
+            "a value at height {found} where height {asked} was asked for"
+        );
+        ensure!(
+            sha256_xdr(&basis.value) == **request.value_hash,
+            "the value is not the one asked for"
+        );
+        let basis = Arc::new(basis);
+        check_basis(&basis, |basis| basis).await?;
+        Ok(Self {
+            basis: Some(unshare(basis)),
+        })
+    }
 }
 
-/// Checks repaired blocks: they are at heights asked for, one at each, and
-/// each has a valid basis. The heights cost no hashing and so come first.
-/// Whether a block's transactions are the ones its basis names shows only
-/// once they are decoded, which is left to the receiver.
-pub async fn repaired_blocks(
-    reply: Untrusted<RepairedBlocks>,
-    request: &MissingBlocks,
-) -> anyhow::Result<RepairedBlocks> {
-    let reply = Arc::new(reply.into_unvalidated());
-    let mut heights = Vec::with_capacity(reply.blocks.len());
-    let mut seen = HashSet::new();
-    for block in reply.blocks.iter() {
-        let height = block.consensus_basis.value.proposal_header.block_height;
-        let requested = request.spans.iter().any(|span| {
-            span.from_block_height <= height && height < span.to_block_height
-        });
-        ensure!(requested, "no span asked for height {height}");
-        ensure!(seen.insert(height), "two blocks at height {height}");
-        heights.push(height);
+/// Repaired blocks are at heights asked for, one at each, and each has a
+/// valid basis. The heights cost no hashing and so come first. Whether a
+/// block's transactions are the ones its basis names shows only once they
+/// are decoded, which is left to the receiver.
+impl xdrs::ValidateAsync for RepairedBlocks {
+    type Context<'a> = MissingBlocks;
+    type Error = anyhow::Error;
+
+    async fn validate_async(
+        self,
+        request: &MissingBlocks,
+    ) -> anyhow::Result<Self> {
+        let reply = Arc::new(self);
+        let mut heights = Vec::with_capacity(reply.blocks.len());
+        let mut seen = HashSet::new();
+        for block in reply.blocks.iter() {
+            let height =
+                block.consensus_basis.value.proposal_header.block_height;
+            let requested = request.spans.iter().any(|span| {
+                span.from_block_height <= height
+                    && height < span.to_block_height
+            });
+            ensure!(requested, "no span asked for height {height}");
+            ensure!(seen.insert(height), "two blocks at height {height}");
+            heights.push(height);
+        }
+        for (index, height) in heights.into_iter().enumerate() {
+            check_basis(&reply, move |reply: &RepairedBlocks| {
+                &reply.blocks[index].consensus_basis
+            })
+            .await
+            .with_context(|| format!("the block at height {height}"))?;
+        }
+        Ok(unshare(reply))
     }
-    for (index, height) in heights.into_iter().enumerate() {
-        check_basis(&reply, move |reply: &RepairedBlocks| {
-            &reply.blocks[index].consensus_basis
-        })
-        .await
-        .with_context(|| format!("the block at height {height}"))?;
-    }
-    Ok(unshare(reply))
 }
 
 /// A routing message holds route trees rooted at the validator it came from.
