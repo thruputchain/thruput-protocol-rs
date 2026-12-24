@@ -355,11 +355,11 @@ pub type TransactionHashBatch = VecM<TransactionHash>;
 pub type SignedTransactionHashBatch = VecM<SignedTransactionHash>;
 
 /// The largest number of transactions in a block.
-pub const kMaxBlockTransactions: u32 = 1_000_000;
+pub const kMaxBlockTransactions: u32 = 1000000;
 
 /// The largest encoded size of the transactions in one [`EncodedTransactions`],
 /// which with their lengths fits the nodes' 1 GB limit on an RPC message.
-pub const kMaxEncodedTransactionBytes: u32 = 900_000_000;
+pub const kMaxEncodedTransactionBytes: u32 = 900000000;
 
 /// Signed transactions as their XDR encodings, back to back; the lengths find
 /// each without decoding. A receiver checks that they add up to `encodings`.
