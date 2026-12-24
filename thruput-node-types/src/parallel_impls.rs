@@ -96,6 +96,9 @@ impl std::fmt::Display for BatchValidationError {
     }
 }
 
+#[cfg(feature = "std")]
+impl std::error::Error for BatchValidationError {}
+
 #[cfg(test)]
 mod tests {
     use super::*;
