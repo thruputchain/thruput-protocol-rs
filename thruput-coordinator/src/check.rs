@@ -444,8 +444,7 @@ impl xdrs::Claims for BristleconeSignedValidatorInfoSnapshot {
 }
 
 /// Whether the basis that `find` finds in `owner` holds the transactions that
-/// its value commits to, at a valid height. No task holds `owner` once this
-/// returns.
+/// its value commits to, at a valid height. On success no task holds `owner`.
 async fn check_basis<O, F>(owner: &Arc<O>, find: F) -> anyhow::Result<()>
 where
     O: Send + Sync + 'static,
@@ -542,7 +541,7 @@ impl xdrs::ValidateAsync for RepairedTxs {
                     hashes
                 }
             })
-            .await
+            .await?
         };
         let mismatch = hashes
             .iter()

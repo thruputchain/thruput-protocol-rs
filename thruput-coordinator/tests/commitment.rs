@@ -1,7 +1,8 @@
 use sha2::{Digest as _, Sha256};
 use std::sync::Arc;
+use std::task::{Context, Poll, Waker};
 use thruput_coordinator::commitment::{
-    parallel_batch_hash, proposal_txs_hash,
+    HashError, parallel_batch_hash, proposal_txs_hash,
 };
 use thruput_coordinator::{
     BatchCommit, ExtensionPoint, ParallelBatch, ProposalTxs, SHA256Hash,
@@ -73,11 +74,35 @@ async fn proposal_txs_hash_golden_vector() {
 #[tokio::test]
 async fn a_batch_whose_segments_do_not_add_up_has_no_hash() {
     let batch = batch(&[1, 1], &[4, 5], &[0; 8]);
-    assert!(parallel_batch_hash(&Arc::new(batch)).await.is_err());
+    assert!(matches!(
+        parallel_batch_hash(&Arc::new(batch)).await,
+        Err(HashError::InvalidBatch(_))
+    ));
 }
 
-/// The definition of the hash, without tasks. The segments, of 0 to 900 kB,
-/// are hashed several to a job, one to a job and in several pieces.
+/// The reference encoding uses the generated BatchCommit writer.
+fn reference_hash(batch: &ParallelBatch) -> [u8; 32] {
+    let mut rest = &batch.xdr[..];
+    let segment_hashes = batch.segment_bytes.iter().map(|&size| {
+        let (segment, after) = rest.split_at(size as usize);
+        rest = after;
+        SHA256Hash::from(<[u8; 32]>::from(Sha256::digest(segment)))
+    });
+    let commit = BatchCommit {
+        ext: ExtensionPoint::_0,
+        segment_tokens: batch.segment_tokens.clone(),
+        segment_bytes: batch.segment_bytes.clone(),
+        segment_hashes: xdrs::VecM(segment_hashes.collect()),
+    };
+    Sha256::new()
+        .chain_update(PARALLEL_BATCH)
+        .chain_update(xdrs::cxs::encode(&commit).unwrap())
+        .finalize()
+        .into()
+}
+
+/// The segments, of 0 to 900 kB, are hashed several to a job, one to a job
+/// and in several pieces.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn a_hash_shared_among_tasks_is_the_defined_one() {
     let sizes: Vec<u32> = (0..90)
@@ -86,26 +111,9 @@ async fn a_hash_shared_among_tasks_is_the_defined_one() {
     let bytes: Vec<u8> = (0..sizes.iter().sum())
         .map(|j: u32| (j % 251) as u8)
         .collect();
-    let mut rest = &bytes[..];
-    let segment_hashes = sizes.iter().map(|&size| {
-        let (segment, after) = rest.split_at(size as usize);
-        rest = after;
-        SHA256Hash::from(<[u8; 32]>::from(Sha256::digest(segment)))
-    });
-    let commit = BatchCommit {
-        ext: ExtensionPoint::_0,
-        segment_tokens: xdrs::VecM(vec![1; sizes.len()]),
-        segment_bytes: xdrs::VecM(sizes.clone()),
-        segment_hashes: xdrs::VecM(segment_hashes.collect()),
-    };
-    let expected = Sha256::new()
-        .chain_update(PARALLEL_BATCH)
-        .chain_update(xdrs::cxs::encode(&commit).unwrap())
-        .finalize();
-
     let batch = Arc::new(batch(&vec![1; sizes.len()], &sizes, &bytes));
     let hash = parallel_batch_hash(&batch).await.unwrap();
-    assert_eq!(*hash, <[u8; 32]>::from(expected));
+    assert_eq!(*hash, reference_hash(&batch));
     assert_eq!(Arc::strong_count(&batch), 1, "a task still holds the batch");
 }
 
@@ -128,4 +136,53 @@ async fn hashing_lets_other_tasks_run() {
     parallel_batch_hash(&batch).await.unwrap();
     other.abort();
     assert!(turns.load(std::sync::atomic::Ordering::Relaxed) > 100);
+}
+
+/// On a current-thread runtime, the segment worker cannot run until the
+/// parent yields. Once it releases the batch, only the commitment remains.
+#[tokio::test]
+async fn a_large_commitment_yields_after_the_segment_worker_finishes() {
+    let count = 8193;
+    let tokens: Vec<u32> = (0..count as u32).collect();
+    let bytes: Vec<u8> = (0..count).map(|i| (i % 251) as u8).collect();
+    let batch = Arc::new(batch(&tokens, &vec![1; count], &bytes));
+
+    let mut hash = std::pin::pin!(parallel_batch_hash(&batch));
+    let mut shared = false;
+    let mut yields = 0;
+    let actual = std::future::poll_fn(|cx| {
+        let result = hash.as_mut().poll(cx);
+        if Arc::strong_count(&batch) > 1 {
+            shared = true;
+        } else if shared && result.is_pending() {
+            yields += 1;
+        }
+        result
+    })
+    .await
+    .unwrap();
+    assert_eq!(*actual, reference_hash(&batch));
+    assert!(yields >= 4, "over 256 KiB of segment hashes");
+}
+
+/// The caller driving a hash can outlive the runtime that owns its tasks.
+#[test]
+fn shutdown_cancels_the_hash() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    let batch = Arc::new(batch(&[1, 1], &[32_768, 32_768], &[0; 65_536]));
+    let mut hash = std::pin::pin!(parallel_batch_hash(&batch));
+    let mut cx = Context::from_waker(Waker::noop());
+    {
+        let _guard = runtime.enter();
+        assert!(hash.as_mut().poll(&mut cx).is_pending());
+        assert!(Arc::strong_count(&batch) > 1);
+    }
+    drop(runtime);
+    assert_eq!(Arc::strong_count(&batch), 1);
+    assert_eq!(
+        hash.as_mut().poll(&mut cx),
+        Poll::Ready(Err(HashError::WorkerCancelled))
+    );
 }
