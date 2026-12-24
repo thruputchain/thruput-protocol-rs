@@ -55,7 +55,7 @@ thruput-operator = { path = "thruput-operator", version = "=0.86.0" }
 xdrs = { package = "thruput-xdrs", version = "0.21.1", default-features = false, features = [
     "derive",
 ] }
-xdr-common = { package = "thruput-xdr-common", version = "0.21.0" }
+xdr-common = { package = "thruput-xdr-common", version = "0.21.1" }
 thruput-rpc-api = { version = "0.4.0" }
 thruput-rpc-driver = { version = "0.21.0" }
 schemars = { version = "1" }
