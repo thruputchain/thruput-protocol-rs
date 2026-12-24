@@ -207,6 +207,26 @@ fn repaired_transactions_are_the_ones_asked_for_in_order() {
 }
 
 #[test]
+fn repaired_transactions_check_the_partial_last_job() {
+    let mut txs = vec![zero::<SignedTransaction>(); 65];
+    txs[64].tx.uniquifier.nonce += 1;
+    let request = MissingTxs {
+        signed_tx_hashes: VecM(txs.iter().map(sha256).collect()),
+        consensus_value: basis(3).value,
+    };
+    let check = |txs| {
+        let reply = Untrusted::new(RepairedTxs { txs: VecM(txs) });
+        outcome(run(reply.validate_async(&request)))
+    };
+    assert_eq!(check(txs.clone()), Ok(()));
+    txs[64].tx.uniquifier.nonce += 1;
+    assert_eq!(
+        check(txs),
+        refused("transaction 64 is not the one asked for")
+    );
+}
+
+#[test]
 fn a_routing_message_holds_trees_rooted_at_its_source() {
     let vid = |byte| ValidatorID::from([byte; 32]);
     let route = |nodes: &[(u8, u32)]| {
