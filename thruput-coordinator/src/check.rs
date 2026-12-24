@@ -17,10 +17,10 @@ use crate::{
     BristleconeSignedValidatorInfoSnapshot, ConsensusBasis, DisseminatedBasis,
     DogwoodDelivery, DogwoodDeliveryEnvelope, DogwoodRouting, DogwoodTree,
     MissingBlocks, MissingProposal, MissingSlot, MissingTxs, RepairedBlocks,
-    RepairedProposal, RepairedTxs, Signature, SignedMissingBlocks,
+    RepairedProposal, RepairedTxs, SHA256Hash, Signature, SignedMissingBlocks,
     SignedMissingProposal, SignedMissingSlot, SignedMissingTxs, TimePoint,
     ValidatorID, ValidatorPublicKey,
-    commitment::{PIECE_BYTES, hash_bytes, map, proposal_txs_hash_in},
+    commitment::{map, proposal_txs_hash_in},
 };
 use anyhow::{Context as _, bail, ensure};
 use sha2::{Digest as _, Sha256};
@@ -28,7 +28,6 @@ use std::collections::HashSet;
 use std::num::NonZeroU64;
 use std::sync::Arc;
 use thruput_xdr::domain_separator::DOGWOOD_DELIVERY;
-use tokio::task::yield_now;
 
 /// The ID of the validator whose key is `key`: the SHA-256 hash of the
 /// key's XDR encoding, scheme discriminant included. A key hashes to
@@ -464,8 +463,7 @@ impl xdrs::Claims for BristleconeSignedValidatorInfoSnapshot {
 }
 
 /// Whether the basis that `find` finds in `owner` holds the transactions that
-/// its value commits to, at a valid height. No task holds `owner` once this
-/// returns.
+/// its value commits to, at a valid height. On success no task holds `owner`.
 async fn check_basis<O, F>(owner: &Arc<O>, find: F) -> anyhow::Result<()>
 where
     O: Send + Sync + 'static,
@@ -522,7 +520,7 @@ impl xdrs::Claims for DisseminatedBasis {
     }
 }
 
-/// The most transactions that a task hashes before it yields.
+/// Transactions per hashing job.
 const JOB_TXS: usize = 64;
 
 /// Repaired transactions are the ones asked for, in the request's order.
@@ -545,24 +543,14 @@ impl xdrs::ValidateAsync for RepairedTxs {
         let hashes = {
             let reply = Arc::clone(&reply);
             map(asked.len().div_ceil(JOB_TXS), move |job| {
-                let reply = Arc::clone(&reply);
-                async move {
-                    let txs = reply.txs.chunks(JOB_TXS).nth(job);
-                    let mut hashes = Vec::with_capacity(JOB_TXS);
-                    let mut bytes = 0;
-                    for tx in txs.unwrap_or_default() {
-                        let tx = encode(tx);
-                        bytes += tx.len();
-                        if bytes > PIECE_BYTES {
-                            yield_now().await;
-                            bytes = tx.len();
-                        }
-                        hashes.push(hash_bytes(&tx).await);
-                    }
-                    hashes
-                }
+                let start = job * JOB_TXS;
+                reply.txs[start..]
+                    .iter()
+                    .take(JOB_TXS)
+                    .map(|tx| SHA256Hash::from(sha256_xdr(tx)))
+                    .collect::<Vec<_>>()
             })
-            .await
+            .await?
         };
         let mismatch = hashes
             .iter()
