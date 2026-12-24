@@ -42,7 +42,7 @@ xdrs = { workspace = true, features = ["derive", "alloc", "schemars"] }
 thruput-rpc-api = { workspace = true }
 
 schemars = { workspace = true }
-serde = { version = "1", features = ["derive"], optional = true }
+serde = { version = "1", features = ["derive", "rc"], optional = true }
 
 [dev-dependencies]
 thruput-rpc-driver = { workspace = true }

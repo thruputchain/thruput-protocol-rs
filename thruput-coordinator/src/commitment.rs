@@ -188,28 +188,13 @@ pub async fn parallel_batch_hash(
 pub async fn proposal_txs_hash(
     proposal_txs: &Arc<ProposalTxs>,
 ) -> anyhow::Result<ProposalTxsHash> {
-    proposal_txs_hash_in(proposal_txs, |proposal_txs| proposal_txs).await
-}
-
-/// The [`proposal_txs_hash`] of the `ProposalTxs` that `find` finds in
-/// `owner`. On success no task holds `owner`.
-pub(crate) async fn proposal_txs_hash_in<O, F>(
-    owner: &Arc<O>,
-    find: F,
-) -> anyhow::Result<ProposalTxsHash>
-where
-    O: Send + Sync + 'static,
-    F: Fn(&O) -> &ProposalTxs + Clone + Send + Sync + 'static,
-{
-    let ext = find(owner).ext.clone();
     let [signed_hash_hash, nondeterministic_data_hash] =
-        batch_hashes(owner, move |owner: &O| {
-            let txs = find(owner);
+        batch_hashes(proposal_txs, |txs| {
             [&*txs.signed_hash, &*txs.nondeterministic_data]
         })
         .await?;
     let commit = ProposalTxsCommit {
-        ext,
+        ext: proposal_txs.ext.clone(),
         signed_hash_hash,
         nondeterministic_data_hash,
     };
