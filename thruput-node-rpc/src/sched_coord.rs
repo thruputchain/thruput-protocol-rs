@@ -796,13 +796,13 @@ pub trait SchedulerCoord_SchedulerCoord1: Send + Sync {
         >,
     > + Send;
     // Returns transactions from the mempool that have not yet been committed in a block,
-    // by their exact signed encoding.
+    // by the hash of their exact signed encoding. A set too large for one reply is absent too.
     fn schedcoord_lookup_transactions(
         &self,
         arg0: xdrs::Decoded<SignedTransactionHashBatch>,
     ) -> impl ::core::future::Future<
         Output = Result<
-            impl xdrs::EncodesAs<OptSignedTransactionBatch>,
+            impl xdrs::EncodesAs<OptEncodedTransactions>,
             ::thruput_rpc_api::ProgramError,
         >,
     > + Send;
@@ -1356,7 +1356,7 @@ impl SchedulerCoord_SchedulerCoord1_Client {
     pub async fn schedcoord_lookup_transactions(
         &self,
         arg0: &(impl xdrs::EncodesAs<SignedTransactionHashBatch> + ?Sized),
-    ) -> Result<xdrs::Decoded<OptSignedTransactionBatch>, ::thruput_rpc_api::RpcError> {
+    ) -> Result<xdrs::Decoded<OptEncodedTransactions>, ::thruput_rpc_api::RpcError> {
         let mut call = self.handle.call_buf();
         call.append_with(|buf| {
                 let mut w = xdrs::txs::buf_writer::BufWriter::from(

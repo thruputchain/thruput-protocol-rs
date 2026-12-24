@@ -441,24 +441,33 @@ pub struct Asked<'a, R> {
 /// The transactions that one job of a check hashes.
 const JOB_TXS: usize = 1024;
 
-/// Repaired transactions are the ones asked for, in the request's order.
+/// Repaired transactions are the ones asked for, in the request's order. A
+/// source that lacks any answers with none, which passes.
 impl xdrs::Validate for RepairedTxs {
     type Context<'a> = Asked<'a, MissingTxs>;
     type Error = anyhow::Error;
 
     fn validate(&self, asked: &Asked<'_, MissingTxs>) -> anyhow::Result<()> {
         let Asked { request, workers } = *asked;
+        let Some(txs) = &self.txs else {
+            return Ok(());
+        };
         let asked = &request.signed_tx_hashes;
+        let encodings = txs
+            .split()
+            .context("the lengths do not add up to the encodings")?;
         ensure!(
-            self.txs.len() == asked.len(),
+            encodings.len() == asked.len(),
             "{} transactions where {} were asked for",
-            self.txs.len(),
+            encodings.len(),
             asked.len()
         );
-        let pairs: Vec<_> = self.txs.iter().zip(asked.iter()).collect();
+        let pairs: Vec<_> = encodings.into_iter().zip(asked.iter()).collect();
         let jobs: Vec<_> = pairs.chunks(JOB_TXS).collect();
         let mismatches = map(workers, &jobs, |job| {
-            job.iter().position(|(tx, hash)| sha256_xdr(*tx) != ***hash)
+            job.iter().position(|(encoding, hash)| {
+                <[u8; 32]>::from(Sha256::digest(encoding)) != ***hash
+            })
         });
         let mismatch = mismatches
             .into_iter()

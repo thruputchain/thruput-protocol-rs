@@ -7,8 +7,9 @@ use thruput_coordinator::commitment::{CallingThread, proposal_txs_hash};
 use thruput_coordinator::{
     BlockHeight, CatchupBlock, CatchupSpan, ConsensusBasis,
     ConsensusValueHash, DisseminatedBasis, DogwoodRouting, DogwoodTreeNode,
-    MissingBlocks, MissingProposal, MissingTxs, ParallelBatch, RepairedBlocks,
-    RepairedProposal, RepairedTxs, SHA256Hash, SignedTransaction, ValidatorID,
+    EncodedTransactions, MissingBlocks, MissingProposal, MissingTxs,
+    ParallelBatch, RepairedBlocks, RepairedProposal, RepairedTxs, SHA256Hash,
+    SignedTransaction, ValidatorID,
 };
 use xdrs::{Untrusted, Validate, VecM};
 
@@ -47,6 +48,17 @@ fn zero<T: for<'r> xdrs::ReadXDR<'r>>() -> T {
 fn sha256<T: xdrs::WriteXDR>(value: &T) -> SHA256Hash {
     let bytes = xdrs::txs::encode(value).unwrap();
     SHA256Hash::from(<[u8; 32]>::from(Sha256::digest(bytes)))
+}
+
+fn encoded(txs: &[&SignedTransaction]) -> EncodedTransactions {
+    let encodings: Vec<_> = txs
+        .iter()
+        .map(|tx| xdrs::txs::encode(*tx).unwrap())
+        .collect();
+    EncodedTransactions {
+        lengths: VecM(encodings.iter().map(|e| e.len() as u32).collect()),
+        encodings: xdrs::BytesM(encodings.concat()),
+    }
 }
 
 fn height(blocks: i64) -> BlockHeight {
@@ -183,17 +195,28 @@ fn repaired_transactions_are_the_ones_asked_for_in_order() {
         signed_tx_hashes: VecM(vec![sha256(&first), sha256(&second)]),
         consensus_value: basis(3).value,
     };
-    let check = |txs| check(RepairedTxs { txs: VecM(txs) }, &asked(&request));
+    let check = |txs| check(RepairedTxs { txs }, &asked(&request));
 
-    assert_eq!(check(vec![first.clone(), second.clone()]), Ok(()));
+    assert_eq!(check(None), Ok(()));
+    assert_eq!(check(Some(encoded(&[&first, &second]))), Ok(()));
     assert_eq!(
-        check(vec![first.clone(), first.clone()]),
+        check(Some(encoded(&[&first, &first]))),
         refused("transaction 1 is not the one asked for")
     );
     assert_eq!(
-        check(vec![first]),
+        check(Some(encoded(&[&first]))),
         refused("1 transactions where 2 were asked for")
     );
+    let torn: [fn(&mut EncodedTransactions); 2] =
+        [|txs| txs.lengths.0[1] += 1, |txs| txs.encodings.0.push(0)];
+    for tear in torn {
+        let mut txs = encoded(&[&first, &second]);
+        tear(&mut txs);
+        assert_eq!(
+            check(Some(txs)),
+            refused("the lengths do not add up to the encodings")
+        );
+    }
 }
 
 #[test]

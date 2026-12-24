@@ -24,7 +24,7 @@ use ::serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[repr(C)]
 pub struct MissingTxs {
-    pub signed_tx_hashes: VecM<SignedTransactionHash>,
+    pub signed_tx_hashes: VecM<SignedTransactionHash, kMaxBlockTransactions>,
     pub consensus_value: ConsensusValue,
 }
 
@@ -40,7 +40,8 @@ pub struct SignedMissingTxs {
     pub missing_txs: MissingTxs,
 }
 
-// The transactions of the MissingTxs it answers, in its order.
+// The transactions of the MissingTxs it answers, in its order, if the
+// answering node has them all.
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[xdr(untrusted)]
@@ -48,7 +49,7 @@ pub struct SignedMissingTxs {
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[repr(C)]
 pub struct RepairedTxs {
-    pub txs: VecM<SignedTransaction>,
+    pub txs: OptEncodedTransactions,
 }
 
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]

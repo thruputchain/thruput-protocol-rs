@@ -1,6 +1,23 @@
 use crate::*;
 use core::ops::*;
 
+#[cfg(feature = "alloc")]
+impl EncodedTransactions {
+    /// The encoding of each transaction, in order, or none if the lengths do
+    /// not add up to `encodings`.
+    pub fn split(&self) -> Option<alloc::vec::Vec<&[u8]>> {
+        let mut rest: &[u8] = self.encodings.as_ref();
+        let mut encodings = alloc::vec::Vec::with_capacity(self.lengths.len());
+        for &length in self.lengths.iter() {
+            let (encoding, after) =
+                rest.split_at_checked(usize::try_from(length).ok()?)?;
+            encodings.push(encoding);
+            rest = after;
+        }
+        rest.is_empty().then_some(encodings)
+    }
+}
+
 impl From<SHA256Hash> for StorageKey {
     fn from(hash: SHA256Hash) -> Self {
         Self::ContractData {
