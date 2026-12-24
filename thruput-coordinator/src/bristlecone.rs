@@ -62,14 +62,15 @@ pub struct BristleconeSafeStatement {
     pub value: BristleconeValue,
 }
 
-// The statement of a TIMELY vote: whether the note's slot is timely.
+// The statement of a TIMELY vote: with a value, the note's slot is timely and
+// holds this value; without one, it is not timely.
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[derive(schemars::JsonSchema)]
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[repr(C)]
 pub struct BristleconeTimelyStatement {
-    pub timely: bool,
+    pub value: BristleconeOptValue,
 }
 
 // The federated-voting phase of a vote: the sender votes for the statement,
@@ -255,9 +256,10 @@ pub struct BristleconeEnvelope {
     pub signature: Signature,
 }
 
-// The most envelopes a slot's backfill answer carries. The kernel keeps at most
-// 5 per party at a slot: a proposal, and a vote and accept in SAFE and TIMELY.
-pub const kBristleconeMaxSlotEnvelopes: u32 = 8192;
+// The most envelopes a slot's backfill answer (RepairedSlot) carries, most of
+// them at two slots. The kernel keeps at most 5 per correct party at a slot: a
+// proposal, and a vote and accept in SAFE and TIMELY.
+pub const kBristleconeMaxSlotEnvelopes: u32 = 16384;
 
 pub type BristleconeEnvelopes = VecM<
     xdrs::Untrusted<BristleconeEnvelope>,
