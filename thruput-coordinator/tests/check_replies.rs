@@ -2,7 +2,8 @@
 //! for or whom it came from.
 
 use sha2::{Digest as _, Sha256};
-use thruput_coordinator::commitment::proposal_txs_hash;
+use thruput_coordinator::check::Asked;
+use thruput_coordinator::commitment::{CallingThread, proposal_txs_hash};
 use thruput_coordinator::{
     BlockHeight, CatchupBlock, CatchupSpan, ConsensusBasis,
     ConsensusValueHash, DisseminatedBasis, DogwoodRouting, DogwoodTreeNode,
@@ -19,6 +20,14 @@ fn check<T: Validate<Error = anyhow::Error>>(
     match Untrusted::new(value).validate(ctx) {
         Ok(_) => Ok(()),
         Err(refused) => Err(format!("{refused:#}")),
+    }
+}
+
+/// The context of a reply to `request`.
+fn asked<R>(request: &R) -> Asked<'_, R> {
+    Asked {
+        request,
+        workers: &CallingThread,
     }
 }
 
@@ -56,7 +65,7 @@ fn basis(blocks: i64) -> ConsensusBasis {
     basis.proposal_txs.signed_hash = one(1).into();
     basis.proposal_txs.nondeterministic_data = one(2).into();
     basis.value.proposal_txs_hash =
-        proposal_txs_hash(&basis.proposal_txs).unwrap();
+        proposal_txs_hash(&basis.proposal_txs, &CallingThread).unwrap();
     basis
 }
 
@@ -68,7 +77,7 @@ fn swapped(mut basis: ConsensusBasis) -> ConsensusBasis {
 
 #[test]
 fn a_disseminated_basis_holds_what_its_value_commits_to() {
-    let check = |basis| check(DisseminatedBasis { basis }, &());
+    let check = |basis| check(DisseminatedBasis { basis }, &CallingThread);
 
     assert_eq!(check(basis(0)), Ok(()));
     assert_eq!(check(basis(-1)), refused("negative block height -1"));
@@ -106,22 +115,25 @@ fn a_repaired_proposal_is_the_one_asked_for() {
     let hash = sha256(&basis(3).value);
     let reply = |basis| RepairedProposal { basis };
 
-    assert_eq!(check(reply(Some(basis(3))), &request(3, hash)), Ok(()));
-    assert_eq!(check(reply(None), &request(3, hash)), Ok(()));
+    assert_eq!(
+        check(reply(Some(basis(3))), &asked(&request(3, hash))),
+        Ok(())
+    );
+    assert_eq!(check(reply(None), &asked(&request(3, hash))), Ok(()));
     // The value asked for, but at another height than was asked for.
     assert_eq!(
-        check(reply(Some(basis(3))), &request(4, hash)),
+        check(reply(Some(basis(3))), &asked(&request(4, hash))),
         refused("a value at height 3 where height 4 was asked for")
     );
     assert_eq!(
         check(
             reply(Some(basis(3))),
-            &request(3, SHA256Hash::from([7; 32]))
+            &asked(&request(3, SHA256Hash::from([7; 32])))
         ),
         refused("the value is not the one asked for")
     );
     assert_eq!(
-        check(reply(Some(swapped(basis(3)))), &request(3, hash)),
+        check(reply(Some(swapped(basis(3)))), &asked(&request(3, hash))),
         refused(WRONG_TXS)
     );
 }
@@ -141,7 +153,7 @@ fn repaired_blocks_are_at_distinct_heights_asked_for() {
             signed_transactions: ParallelBatch::empty().into(),
         });
         let blocks = VecM(blocks.collect());
-        check(RepairedBlocks { blocks }, &request)
+        check(RepairedBlocks { blocks }, &asked(&request))
     };
 
     assert_eq!(check(vec![]), Ok(()));
@@ -171,7 +183,7 @@ fn repaired_transactions_are_the_ones_asked_for_in_order() {
         signed_tx_hashes: VecM(vec![sha256(&first), sha256(&second)]),
         consensus_value: basis(3).value,
     };
-    let check = |txs| check(RepairedTxs { txs: VecM(txs) }, &request);
+    let check = |txs| check(RepairedTxs { txs: VecM(txs) }, &asked(&request));
 
     assert_eq!(check(vec![first.clone(), second.clone()]), Ok(()));
     assert_eq!(
