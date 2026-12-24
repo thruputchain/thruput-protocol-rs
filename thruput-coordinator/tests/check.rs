@@ -1,16 +1,18 @@
 use std::collections::HashMap;
+use std::num::NonZeroU64;
 use thruput_coordinator::check::{
-    EnvelopeClaims, KnownValidators, RequestRefused, SignerRefused,
-    SnapshotClaims, SnapshotRefused, dogwood_delivery_message, note_hash,
-    validator_id,
+    BlockRequestLimits, EnvelopeClaims, KnownValidators, RequestRefused,
+    SignerRefused, SnapshotClaims, SnapshotRefused, dogwood_delivery_message,
+    note_hash, validator_id,
 };
 use thruput_coordinator::{
     BristleconeContent, BristleconeEnvelope, BristleconeNote,
     BristleconeProposal, BristleconeQuorumSetSnapshot,
     BristleconeSignedQuorumSetSnapshot,
     BristleconeSignedValidatorInfoSnapshot, BristleconeValidatorInfoSnapshot,
-    DogwoodDelivery, DogwoodDeliveryEnvelope, Ed25519PublicKey,
-    Ed25519Signature, MissingProposal, Signature, SignedMissingProposal,
+    DogwoodDelivery, DogwoodDeliveryEnvelope, DogwoodRoute, Ed25519PublicKey,
+    Ed25519Signature, MissingBlocks, MissingProposal, MlDsa65PublicKey,
+    MlDsa65Signature, Signature, SignedMissingBlocks, SignedMissingProposal,
     TimePoint, ValidatorID, ValidatorPublicInfo, ValidatorPublicKey,
     WireBristleconeQuorumSet,
 };
@@ -179,6 +181,97 @@ fn a_request_naming_a_negative_height_is_refused_first() {
     );
 }
 
+/// A block request from `caller` for `spans`, each `[from, to)`, signed by
+/// `signer`.
+fn block_request(
+    caller: &Validator,
+    spans: &[(i64, i64)],
+    signer: &Validator,
+) -> SignedMissingBlocks {
+    let height = thruput_coordinator::BlockHeight::from_blocks;
+    let missing_blocks = MissingBlocks {
+        spans: xdrs::VecM(
+            spans
+                .iter()
+                .map(|&(from, to)| thruput_coordinator::CatchupSpan {
+                    from_block_height: height(from),
+                    to_block_height: height(to),
+                })
+                .collect(),
+        ),
+    };
+    SignedMissingBlocks {
+        signer: caller.id(),
+        signature: signer.sign(&missing_blocks),
+        missing_blocks,
+    }
+}
+
+/// A block request's spans must be non-empty and ascending with a gap
+/// between each and the next, so that it names each height once. That is
+/// checked before its signature: this one's signature is not its caller's.
+#[test]
+fn a_block_request_must_name_its_spans_canonically() {
+    let (v1, v2) = (Validator::new(1), Validator::new(2));
+    let known = Known::of(&[&v1]);
+    let limits = BlockRequestLimits {
+        known: &known,
+        max_heights: NonZeroU64::MAX,
+    };
+
+    for spans in [&[][..], &[(1, 3)], &[(1, 3), (5, 8)]] {
+        let request = block_request(&v1, spans, &v1);
+        assert!(
+            Untrusted::new(request).validate(&limits).is_ok(),
+            "{spans:?}"
+        );
+    }
+    let repeated = [(1, 3), (1, 3)];
+    let overlapping = [(1, 4), (3, 6)];
+    let touching = [(1, 3), (3, 5)];
+    let descending = [(5, 8), (1, 3)];
+    for spans in [
+        &[(3, 3)][..],
+        &[(5, 3)],
+        &repeated,
+        &overlapping,
+        &touching,
+        &descending,
+    ] {
+        assert_eq!(
+            refusal(block_request(&v1, spans, &v2), &limits),
+            RequestRefused::NonCanonicalSpans,
+            "{spans:?}"
+        );
+    }
+}
+
+/// A block request may cover at most the receiver's limit of heights across
+/// its spans, checked before its signature.
+#[test]
+fn a_block_request_covers_at_most_the_receivers_limit() {
+    let (v1, v2) = (Validator::new(1), Validator::new(2));
+    let known = Known::of(&[&v1]);
+    let limits = BlockRequestLimits {
+        known: &known,
+        max_heights: NonZeroU64::new(10).unwrap(),
+    };
+
+    let at_the_limit = [(0, 4), (5, 11)];
+    assert!(
+        Untrusted::new(block_request(&v1, &at_the_limit, &v1))
+            .validate(&limits)
+            .is_ok()
+    );
+    for spans in [&[(0, 4), (5, 12)][..], &[(0, i64::MAX)]] {
+        assert_eq!(
+            refusal(block_request(&v1, spans, &v2), &limits),
+            RequestRefused::TooManyHeights,
+            "{spans:?}"
+        );
+    }
+}
+
 /// The all-zero delivery, the shortest the encoding admits.
 fn zero_delivery() -> DogwoodDelivery {
     (0..4096)
@@ -218,6 +311,176 @@ fn a_delivery_is_signed_over_its_message() {
     };
     assert_eq!(
         refusal(over_xdr, &known),
+        SignerRefused::BadSignature { signer: v1.id() }
+    );
+}
+
+/// A key A of order 8.
+const ORDER_8: [u8; 32] = [
+    0xc7, 0x17, 0x6a, 0x70, 0x3d, 0x4d, 0xd8, 0x4f, 0xba, 0x3c, 0x0b, 0x76,
+    0x0d, 0x10, 0x67, 0x0f, 0x2a, 0x20, 0x53, 0xfa, 0x2c, 0x39, 0xcc, 0xc6,
+    0x4e, 0xc7, 0xfd, 0x77, 0x92, 0xac, 0x03, 0x7a,
+];
+
+/// The signature with the identity as its commitment R, and s = 0.
+fn identity_signature() -> Signature {
+    let mut signature = [0; 64];
+    signature[0] = 1;
+    Signature::Ed25519 {
+        ed25519: Ed25519Signature::from(signature),
+    }
+}
+
+/// An envelope naming the validator whose key is `key`, with `signature`,
+/// and a receiver that knows that validator by `key`.
+fn signed_as(
+    key: &ValidatorPublicKey,
+    slot: i64,
+    signature: Signature,
+) -> (BristleconeEnvelope, Known) {
+    let mut signed = envelope(&Validator::new(1), validator_id(key));
+    signed.note.slot = slot;
+    signed.signature = signature;
+    let known = Known(HashMap::from([(validator_id(key), key.clone())]));
+    (signed, known)
+}
+
+/// Signatures verify by ZIP-215, as hogd verifies them. Under its cofactored
+/// equation [8](sB - R - kA) = 0, a key of order 8 signs every message with
+/// the identity as R and s = 0, as 8 kills the key's torsion; RFC 8032's
+/// cofactorless sB = R + kA holds only when 8 divides the challenge k.
+#[test]
+fn signatures_verify_by_zip215() {
+    let key = ValidatorPublicKey::Ed25519 {
+        ed25519: Ed25519PublicKey::from(ORDER_8),
+    };
+    for slot in [0, 1, 42, i64::MAX] {
+        let (signed, known) = signed_as(&key, slot, identity_signature());
+        assert!(
+            Untrusted::new(signed).validate(&known).is_ok(),
+            "slot {slot}"
+        );
+    }
+}
+
+/// A key that is not a point on the curve verifies nothing, not even the
+/// signature that a key of order 8 verifies for every message.
+#[test]
+fn a_key_off_the_curve_verifies_nothing() {
+    // y = 2 is not the y-coordinate of a point on the curve.
+    let mut not_a_point = [0; 32];
+    not_a_point[0] = 2;
+    let key = ValidatorPublicKey::Ed25519 {
+        ed25519: Ed25519PublicKey::from(not_a_point),
+    };
+    let (signed, known) = signed_as(&key, 5, identity_signature());
+    assert_eq!(
+        refusal(signed, &known),
+        SignerRefused::BadSignature {
+            signer: validator_id(&key)
+        }
+    );
+}
+
+/// Only Ed25519 verifies: neither a key nor a signature in another scheme.
+#[test]
+fn only_ed25519_verifies() {
+    let ml_dsa_key = ValidatorPublicKey::MlDsa65 {
+        mldsa65: Box::new(MlDsa65PublicKey::from([0; 1952])),
+    };
+    let ml_dsa_signature = Signature::MlDsa65 {
+        mldsa65: Box::new(MlDsa65Signature::from([0; 3309])),
+    };
+    let (signed, known) = signed_as(&ml_dsa_key, 5, ml_dsa_signature.clone());
+    assert_eq!(
+        refusal(signed, &known),
+        SignerRefused::BadSignature {
+            signer: validator_id(&ml_dsa_key)
+        }
+    );
+
+    let v1 = Validator::new(1);
+    let mut signed = envelope(&v1, v1.id());
+    signed.signature = ml_dsa_signature;
+    assert_eq!(
+        refusal(signed, &Known::of(&[&v1])),
+        SignerRefused::BadSignature { signer: v1.id() }
+    );
+}
+
+/// Every field of a delivery is signed: a change to any one, or to the
+/// signature, fails the check.
+#[test]
+fn every_field_of_a_delivery_is_signed() {
+    let (v1, v2) = (Validator::new(1), Validator::new(2));
+    let known = Known::of(&[&v1, &v2]);
+    let mut delivery = zero_delivery();
+    delivery.source_id = v1.id();
+    delivery.pkg.chunk.chunk = b"abc".to_vec().try_into().unwrap();
+    let signed = DogwoodDeliveryEnvelope {
+        signature: v1.sign_bytes(&dogwood_delivery_message(&delivery)),
+        delivery,
+    };
+    assert!(Untrusted::new(signed.clone()).validate(&known).is_ok());
+
+    type Tamper = (&'static str, fn(&mut DogwoodDelivery));
+    let tampers: [Tamper; 13] = [
+        ("source id", |d| d.source_id = Validator::new(2).id()),
+        ("route hash", |d| {
+            d.route = DogwoodRoute::DogwoodTransmissionPayload {
+                route_hash: [0xbb; 32].into(),
+            };
+        }),
+        ("route kind", |d| {
+            d.route = DogwoodRoute::DogwoodTransmissionRoute {
+                route_tree: Default::default(),
+            };
+        }),
+        ("transmission id", |d| {
+            d.pkg.transmission.transmission_id += 1
+        }),
+        ("payload bytes", |d| {
+            d.pkg.transmission.num_payload_bytes += 1
+        }),
+        ("payload sheaves", |d| {
+            d.pkg.transmission.num_payload_sheaves += 1
+        }),
+        ("parity sheaves", |d| {
+            d.pkg.transmission.num_parity_sheaves += 1
+        }),
+        ("bytes per chunk", |d| {
+            d.pkg.transmission.max_bytes_per_chunk += 1
+        }),
+        ("shuffle seed", |d| d.pkg.transmission.shuffle_seed += 1),
+        ("sheaf index", |d| d.pkg.chunk.sheaf_index += 1),
+        ("chunk index", |d| d.pkg.chunk.chunk_index += 1),
+        ("chunk byte", |d| {
+            d.pkg.chunk.chunk = b"abd".to_vec().try_into().unwrap();
+        }),
+        ("chunk length", |d| {
+            d.pkg.chunk.chunk = b"ab".to_vec().try_into().unwrap();
+        }),
+    ];
+    for (name, tamper) in tampers {
+        let mut tampered = signed.clone();
+        tamper(&mut tampered.delivery);
+        let signer = tampered.delivery.source_id;
+        assert_eq!(
+            refusal(tampered, &known),
+            SignerRefused::BadSignature { signer },
+            "{name}"
+        );
+    }
+
+    let mut flipped = signed;
+    let Signature::Ed25519 { ed25519 } = &mut flipped.signature else {
+        unreachable!()
+    };
+    let mut bytes: [u8; 64] = **ed25519;
+    bytes[0] ^= 1;
+    *ed25519 = Ed25519Signature::from(bytes);
+    assert_eq!(
+        refusal(flipped, &known),
         SignerRefused::BadSignature { signer: v1.id() }
     );
 }

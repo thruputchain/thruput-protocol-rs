@@ -237,6 +237,10 @@ pub const kMaxContractAddressesPerEventFilter: u32 = 5;
 /// Max filters per query, chosen like `kMaxContractAddressesPerEventFilter`.
 pub const kMaxEventFiltersPerQuery: u32 = 5;
 
+/// Max topics one position of an `EventTopicFilter` lists, chosen like
+/// `kMaxContractAddressesPerEventFilter`.
+pub const kMaxTopicsPerPosition: u32 = 5;
+
 pub type ContractAddressList = VecM<
     ContractAddress,
     kMaxContractAddressesPerEventFilter,
@@ -246,7 +250,7 @@ pub type ContractAddressList = VecM<
 ///   - An empty list means "match anything at this position."
 ///   - A non-empty list means "match if the event's topic at this
 ///     position is in this list."  OR within a position, AND across
-///     positions.
+///     positions.  A list's order is deliberately unspecified.
 ///
 /// Partial match: a filter that specifies only topic0 matches events
 /// with more topics.  Extra topics on the event past the filter's
@@ -258,9 +262,9 @@ pub type ContractAddressList = VecM<
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[repr(C)]
 pub struct EventTopicFilter {
-    pub topic0: VecM<Topic>,
-    pub topic1: VecM<Topic>,
-    pub topic2: VecM<Topic>,
+    pub topic0: VecM<Topic, kMaxTopicsPerPosition>,
+    pub topic1: VecM<Topic, kMaxTopicsPerPosition>,
+    pub topic2: VecM<Topic, kMaxTopicsPerPosition>,
 }
 
 /// A single event-filter predicate: events must be emitted by one of

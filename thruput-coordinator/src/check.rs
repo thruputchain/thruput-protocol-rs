@@ -16,6 +16,7 @@ use crate::{
     ValidatorPublicKey,
 };
 use sha2::{Digest as _, Sha256};
+use std::num::NonZeroU64;
 use thruput_xdr::domain_separator::DOGWOOD_DELIVERY;
 
 /// The ID of the validator whose key is `key`: the SHA-256 hash of the
@@ -199,6 +200,12 @@ impl xdrs::Validate for DogwoodDeliveryEnvelope {
 pub enum RequestRefused {
     /// It names a negative block height.
     InvalidHeight,
+    /// Its block spans are not each non-empty and ascending with a gap
+    /// between each and the next: the one encoding of the heights they cover.
+    NonCanonicalSpans,
+    /// Its block spans cover more heights than the receiver serves for one
+    /// request.
+    TooManyHeights,
     /// Its caller failed its check.
     Caller(SignerRefused),
 }
@@ -237,6 +244,63 @@ impl RequestedHeights for MissingBlocks {
     }
 }
 
+impl MissingBlocks {
+    fn canonical(&self) -> bool {
+        let mut end = None;
+        self.spans.0.iter().all(|span| {
+            let canonical = span.from_block_height < span.to_block_height
+                && end.is_none_or(|end| end < span.from_block_height);
+            end = Some(span.to_block_height);
+            canonical
+        })
+    }
+
+    /// How many heights its spans cover, if that fits a `u64`. The spans must
+    /// be canonical.
+    fn covered(&self) -> Option<u64> {
+        self.spans.0.iter().try_fold(0u64, |covered, span| {
+            let width = span
+                .to_block_height
+                .checked_blocks_since(span.from_block_height)?;
+            covered.checked_add(u64::try_from(width).ok()?)
+        })
+    }
+}
+
+/// What a receiver checks a block request against: the validators it knows,
+/// and the most heights it serves for one request.
+pub struct BlockRequestLimits<'a> {
+    pub known: &'a (dyn KnownValidators + 'a),
+    pub max_heights: NonZeroU64,
+}
+
+/// Whether `signer`, a validator `known` knows, signed `payload`.
+fn signed_by<T: xdrs::WriteXDR>(
+    known: &dyn KnownValidators,
+    signer: ValidatorID,
+    payload: &T,
+    signature: &Signature,
+) -> Result<(), RequestRefused> {
+    let key = signer_key(known, signer).map_err(RequestRefused::Caller)?;
+    if verifies_xdr(&key, payload, signature) {
+        Ok(())
+    } else {
+        Err(RequestRefused::Caller(SignerRefused::BadSignature {
+            signer,
+        }))
+    }
+}
+
+fn non_negative(
+    request: &impl RequestedHeights,
+) -> Result<(), RequestRefused> {
+    if request.heights().all(|height| height.as_blocks() >= 0) {
+        Ok(())
+    } else {
+        Err(RequestRefused::InvalidHeight)
+    }
+}
+
 /// Each signed repair request: every height it names is non-negative, which
 /// costs no signature check and so comes first, and its caller is a
 /// validator the receiver knows, who signed it.
@@ -247,17 +311,8 @@ macro_rules! signed_request {
             type Error = RequestRefused;
 
             fn validate(&self, known: &(dyn KnownValidators + '_)) -> Result<(), RequestRefused> {
-                if !self.$payload.heights().all(|height| height.as_blocks() >= 0) {
-                    return Err(RequestRefused::InvalidHeight);
-                }
-                let key = signer_key(known, self.signer).map_err(RequestRefused::Caller)?;
-                if verifies_xdr(&key, &self.$payload, &self.signature) {
-                    Ok(())
-                } else {
-                    Err(RequestRefused::Caller(SignerRefused::BadSignature {
-                        signer: self.signer,
-                    }))
-                }
+                non_negative(&self.$payload)?;
+                signed_by(known, self.signer, &self.$payload, &self.signature)
             }
         }
     )*};
@@ -267,7 +322,32 @@ signed_request! {
     SignedMissingTxs.missing_txs,
     SignedMissingProposal.missing_proposal,
     SignedMissingSlot.missing_slot,
-    SignedMissingBlocks.missing_blocks,
+}
+
+/// A signed block request: as each repair request, and its spans also name
+/// each height once and cover at most the receiver's limit, all before the
+/// signature is checked.
+impl xdrs::Validate for SignedMissingBlocks {
+    type Context<'a> = BlockRequestLimits<'a>;
+    type Error = RequestRefused;
+
+    fn validate(
+        &self,
+        limits: &BlockRequestLimits<'_>,
+    ) -> Result<(), RequestRefused> {
+        let request = &self.missing_blocks;
+        non_negative(request)?;
+        if !request.canonical() {
+            return Err(RequestRefused::NonCanonicalSpans);
+        }
+        if request
+            .covered()
+            .is_none_or(|covered| covered > limits.max_heights.get())
+        {
+            return Err(RequestRefused::TooManyHeights);
+        }
+        signed_by(limits.known, self.signer, request, &self.signature)
+    }
 }
 
 /// What a discovery snapshot claims: the validator that signed it, which a
