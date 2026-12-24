@@ -7,10 +7,9 @@
 //! hashes included, is checked here. A receiver decides on a value's
 //! claims whether to check it at all.
 //!
-//! A check starts no thread. One that hashes transactions takes the threads
-//! to share the work with as part of its context ([`Workers`]), and blocks
-//! the calling thread until it is done, so an async receiver runs it off its
-//! runtime's workers.
+//! The checks that hash transactions are [`xdrs::ValidateAsync`] impls: they
+//! spread the hashing over tasks of the Tokio runtime they run on. The
+//! others are [`xdrs::Validate`] impls.
 
 use crate::{
     BlockHeight, BristleconeEnvelope, BristleconeSignedQuorumSetSnapshot,
@@ -20,12 +19,15 @@ use crate::{
     RepairedProposal, RepairedTxs, Signature, SignedMissingBlocks,
     SignedMissingProposal, SignedMissingSlot, SignedMissingTxs, TimePoint,
     ValidatorID, ValidatorPublicKey,
-    commitment::{Workers, map, proposal_txs_hash},
+    commitment::{PIECE_BYTES, hash_bytes, map, proposal_txs_hash_in},
 };
 use anyhow::{Context as _, bail, ensure};
 use sha2::{Digest as _, Sha256};
 use std::collections::HashSet;
+use std::num::NonZeroU64;
+use std::sync::Arc;
 use thruput_xdr::domain_separator::DOGWOOD_DELIVERY;
+use tokio::task::yield_now;
 
 /// The ID of the validator whose key is `key`: the SHA-256 hash of the
 /// key's XDR encoding, scheme discriminant included. A key hashes to
@@ -197,6 +199,10 @@ pub enum RequestRefused {
     /// between each and the next: the one encoding of the heights they cover.
     #[error("block spans that are not canonical")]
     NonCanonicalSpans,
+    /// Its block spans cover more heights than the receiver serves for one
+    /// request.
+    #[error("block spans that cover too many heights")]
+    TooManyHeights,
     /// Its caller failed its check.
     #[error("the caller failed its check")]
     Caller(#[source] SignerRefused),
@@ -206,12 +212,6 @@ pub enum RequestRefused {
 /// from.
 trait RequestedHeights {
     fn heights(&self) -> impl Iterator<Item = BlockHeight>;
-
-    /// Whether it names its heights in their one encoding. Only a block
-    /// request names them in spans that could repeat one.
-    fn canonical(&self) -> bool {
-        true
-    }
 }
 
 impl RequestedHeights for MissingTxs {
@@ -240,7 +240,9 @@ impl RequestedHeights for MissingBlocks {
             .iter()
             .flat_map(|span| [span.from_block_height, span.to_block_height])
     }
+}
 
+impl MissingBlocks {
     fn canonical(&self) -> bool {
         let mut end = None;
         self.spans.0.iter().all(|span| {
@@ -250,11 +252,56 @@ impl RequestedHeights for MissingBlocks {
             canonical
         })
     }
+
+    /// How many heights its spans cover, if that fits a `u64`. The spans must
+    /// be canonical.
+    fn covered(&self) -> Option<u64> {
+        self.spans.0.iter().try_fold(0u64, |covered, span| {
+            let width = span
+                .to_block_height
+                .checked_blocks_since(span.from_block_height)?;
+            covered.checked_add(u64::try_from(width).ok()?)
+        })
+    }
 }
 
-/// Each signed repair request: every height it names is non-negative and
-/// named once, which costs no signature check and so comes first, and its
-/// caller is a validator the receiver knows, who signed it.
+/// What a receiver checks a block request against: the validators it knows,
+/// and the most heights it serves for one request.
+pub struct BlockRequestLimits<'a> {
+    pub known: &'a (dyn KnownValidators + 'a),
+    pub max_heights: NonZeroU64,
+}
+
+/// Whether `signer`, a validator `known` knows, signed `payload`.
+fn signed_by<T: xdrs::WriteXDR>(
+    known: &dyn KnownValidators,
+    signer: ValidatorID,
+    payload: &T,
+    signature: &Signature,
+) -> Result<(), RequestRefused> {
+    let key = signer_key(known, signer).map_err(RequestRefused::Caller)?;
+    if verifies_xdr(&key, payload, signature) {
+        Ok(())
+    } else {
+        Err(RequestRefused::Caller(SignerRefused::BadSignature {
+            signer,
+        }))
+    }
+}
+
+fn non_negative(
+    request: &impl RequestedHeights,
+) -> Result<(), RequestRefused> {
+    if request.heights().all(|height| height.as_blocks() >= 0) {
+        Ok(())
+    } else {
+        Err(RequestRefused::InvalidHeight)
+    }
+}
+
+/// Each signed repair request: every height it names is non-negative, which
+/// costs no signature check and so comes first, and its caller is a
+/// validator the receiver knows, who signed it.
 macro_rules! signed_request {
     ($($signed:ident . $payload:ident),* $(,)?) => {$(
         impl xdrs::Validate for $signed {
@@ -262,20 +309,8 @@ macro_rules! signed_request {
             type Error = RequestRefused;
 
             fn validate(&self, known: &(dyn KnownValidators + '_)) -> Result<(), RequestRefused> {
-                if !self.$payload.heights().all(|height| height.as_blocks() >= 0) {
-                    return Err(RequestRefused::InvalidHeight);
-                }
-                if !self.$payload.canonical() {
-                    return Err(RequestRefused::NonCanonicalSpans);
-                }
-                let key = signer_key(known, self.signer).map_err(RequestRefused::Caller)?;
-                if verifies_xdr(&key, &self.$payload, &self.signature) {
-                    Ok(())
-                } else {
-                    Err(RequestRefused::Caller(SignerRefused::BadSignature {
-                        signer: self.signer,
-                    }))
-                }
+                non_negative(&self.$payload)?;
+                signed_by(known, self.signer, &self.$payload, &self.signature)
             }
         }
     )*};
@@ -285,7 +320,32 @@ signed_request! {
     SignedMissingTxs.missing_txs,
     SignedMissingProposal.missing_proposal,
     SignedMissingSlot.missing_slot,
-    SignedMissingBlocks.missing_blocks,
+}
+
+/// A signed block request: as each repair request, and its spans also name
+/// each height once and cover at most the receiver's limit, all before the
+/// signature is checked.
+impl xdrs::Validate for SignedMissingBlocks {
+    type Context<'a> = BlockRequestLimits<'a>;
+    type Error = RequestRefused;
+
+    fn validate(
+        &self,
+        limits: &BlockRequestLimits<'_>,
+    ) -> Result<(), RequestRefused> {
+        let request = &self.missing_blocks;
+        non_negative(request)?;
+        if !request.canonical() {
+            return Err(RequestRefused::NonCanonicalSpans);
+        }
+        if request
+            .covered()
+            .is_none_or(|covered| covered > limits.max_heights.get())
+        {
+            return Err(RequestRefused::TooManyHeights);
+        }
+        signed_by(limits.known, self.signer, request, &self.signature)
+    }
 }
 
 /// What a discovery snapshot claims: the validator that signed it, which a
@@ -383,39 +443,52 @@ impl xdrs::Claims for BristleconeSignedValidatorInfoSnapshot {
     }
 }
 
-/// Whether `basis` holds the transactions that its value commits to, at a
-/// valid height.
-fn check_basis(
-    basis: &ConsensusBasis,
-    workers: &dyn Workers,
-) -> anyhow::Result<()> {
+/// Whether the basis that `find` finds in `owner` holds the transactions that
+/// its value commits to, at a valid height. No task holds `owner` once this
+/// returns.
+async fn check_basis<O, F>(owner: &Arc<O>, find: F) -> anyhow::Result<()>
+where
+    O: Send + Sync + 'static,
+    F: Fn(&O) -> &ConsensusBasis + Clone + Send + Sync + 'static,
+{
+    let basis = find(owner);
     let height = basis.value.proposal_header.block_height;
     ensure!(height.as_blocks() >= 0, "negative block height {height}");
-    let proposal_txs = &basis.proposal_txs;
     let (txs, data) = (
-        proposal_txs.signed_hash.items(),
-        proposal_txs.nondeterministic_data.items(),
+        basis.proposal_txs.signed_hash.items(),
+        basis.proposal_txs.nondeterministic_data.items(),
     );
     ensure!(
         txs == data,
         "{txs} transactions with nondeterministic data for {data}"
     );
-    let hash = proposal_txs_hash(proposal_txs, workers)?;
+    let committed = &basis.value.proposal_txs_hash;
+    let hash = proposal_txs_hash_in(owner, move |owner: &O| {
+        &find(owner).proposal_txs
+    })
+    .await?;
     ensure!(
-        hash == basis.value.proposal_txs_hash,
+        hash == *committed,
         "the transactions are not the ones the value commits to"
     );
     Ok(())
 }
 
+/// The value that a check shared with its tasks, all of which have ended.
+fn unshare<T>(value: Arc<T>) -> T {
+    Arc::into_inner(value).expect("a check's tasks let go of its value")
+}
+
 /// A disseminated basis holds the transactions that its value commits to.
 /// Nothing says who proposed the value: consensus decides on it.
-impl xdrs::Validate for DisseminatedBasis {
-    type Context<'a> = dyn Workers + 'a;
+impl xdrs::ValidateAsync for DisseminatedBasis {
+    type Context<'a> = ();
     type Error = anyhow::Error;
 
-    fn validate(&self, workers: &(dyn Workers + '_)) -> anyhow::Result<()> {
-        check_basis(&self.basis, workers)
+    async fn validate_async(self, (): &()) -> anyhow::Result<Self> {
+        let payload = Arc::new(self);
+        check_basis(&payload, |payload: &Self| &payload.basis).await?;
+        Ok(unshare(payload))
     }
 }
 
@@ -429,45 +502,57 @@ impl xdrs::Claims for DisseminatedBasis {
     }
 }
 
-/// What the check of a repair reply consults.
-#[derive(Clone, Copy)]
-pub struct Asked<'a, R> {
-    /// The request that the reply answers.
-    pub request: &'a R,
-    /// The threads that hash what the reply holds.
-    pub workers: &'a dyn Workers,
-}
-
-/// The transactions that one job of a check hashes.
-const JOB_TXS: usize = 1024;
+/// The most transactions that a task hashes before it yields.
+const JOB_TXS: usize = 64;
 
 /// Repaired transactions are the ones asked for, in the request's order.
-impl xdrs::Validate for RepairedTxs {
-    type Context<'a> = Asked<'a, MissingTxs>;
+impl xdrs::ValidateAsync for RepairedTxs {
+    type Context<'a> = MissingTxs;
     type Error = anyhow::Error;
 
-    fn validate(&self, asked: &Asked<'_, MissingTxs>) -> anyhow::Result<()> {
-        let Asked { request, workers } = *asked;
+    async fn validate_async(
+        self,
+        request: &MissingTxs,
+    ) -> anyhow::Result<Self> {
+        let reply = Arc::new(self);
         let asked = &request.signed_tx_hashes;
         ensure!(
-            self.txs.len() == asked.len(),
+            reply.txs.len() == asked.len(),
             "{} transactions where {} were asked for",
-            self.txs.len(),
+            reply.txs.len(),
             asked.len()
         );
-        let pairs: Vec<_> = self.txs.iter().zip(asked.iter()).collect();
-        let jobs: Vec<_> = pairs.chunks(JOB_TXS).collect();
-        let mismatches = map(workers, &jobs, |job| {
-            job.iter().position(|(tx, hash)| sha256_xdr(*tx) != ***hash)
-        });
-        let mismatch = mismatches
-            .into_iter()
-            .enumerate()
-            .find_map(|(job, at)| Some(job * JOB_TXS + at?));
+        let hashes = {
+            let reply = Arc::clone(&reply);
+            map(asked.len().div_ceil(JOB_TXS), move |job| {
+                let reply = Arc::clone(&reply);
+                async move {
+                    let txs = reply.txs.chunks(JOB_TXS).nth(job);
+                    let mut hashes = Vec::with_capacity(JOB_TXS);
+                    let mut bytes = 0;
+                    for tx in txs.unwrap_or_default() {
+                        let tx = encode(tx);
+                        bytes += tx.len();
+                        if bytes > PIECE_BYTES {
+                            yield_now().await;
+                            bytes = tx.len();
+                        }
+                        hashes.push(hash_bytes(&tx).await);
+                    }
+                    hashes
+                }
+            })
+            .await
+        };
+        let mismatch = hashes
+            .iter()
+            .flatten()
+            .zip(asked.iter())
+            .position(|(found, asked)| found != asked);
         if let Some(index) = mismatch {
             bail!("transaction {index} is not the one asked for");
         }
-        Ok(())
+        Ok(unshare(reply))
     }
 }
 
@@ -479,17 +564,16 @@ fn sha256_xdr<T: xdrs::WriteXDR>(value: &T) -> [u8; 32] {
 /// A repaired proposal is the basis of the value asked for, at the height
 /// asked for. A source that does not have it answers with none, which
 /// passes.
-impl xdrs::Validate for RepairedProposal {
-    type Context<'a> = Asked<'a, MissingProposal>;
+impl xdrs::ValidateAsync for RepairedProposal {
+    type Context<'a> = MissingProposal;
     type Error = anyhow::Error;
 
-    fn validate(
-        &self,
-        asked: &Asked<'_, MissingProposal>,
-    ) -> anyhow::Result<()> {
-        let Asked { request, workers } = *asked;
-        let Some(basis) = &self.basis else {
-            return Ok(());
+    async fn validate_async(
+        self,
+        request: &MissingProposal,
+    ) -> anyhow::Result<Self> {
+        let Some(basis) = self.basis else {
+            return Ok(self);
         };
         let found = basis.value.proposal_header.block_height;
         let asked = request.block_height;
@@ -501,7 +585,11 @@ impl xdrs::Validate for RepairedProposal {
             sha256_xdr(&basis.value) == **request.value_hash,
             "the value is not the one asked for"
         );
-        check_basis(basis, workers)
+        let basis = Arc::new(basis);
+        check_basis(&basis, |basis| basis).await?;
+        Ok(Self {
+            basis: Some(unshare(basis)),
+        })
     }
 }
 
@@ -509,17 +597,18 @@ impl xdrs::Validate for RepairedProposal {
 /// valid basis. The heights cost no hashing and so come first. Whether a
 /// block's transactions are the ones its basis names shows only once they
 /// are decoded, which is left to the receiver.
-impl xdrs::Validate for RepairedBlocks {
-    type Context<'a> = Asked<'a, MissingBlocks>;
+impl xdrs::ValidateAsync for RepairedBlocks {
+    type Context<'a> = MissingBlocks;
     type Error = anyhow::Error;
 
-    fn validate(
-        &self,
-        asked: &Asked<'_, MissingBlocks>,
-    ) -> anyhow::Result<()> {
-        let Asked { request, workers } = *asked;
-        let mut heights = HashSet::new();
-        for block in self.blocks.iter() {
+    async fn validate_async(
+        self,
+        request: &MissingBlocks,
+    ) -> anyhow::Result<Self> {
+        let reply = Arc::new(self);
+        let mut heights = Vec::with_capacity(reply.blocks.len());
+        let mut seen = HashSet::new();
+        for block in reply.blocks.iter() {
             let height =
                 block.consensus_basis.value.proposal_header.block_height;
             let requested = request.spans.iter().any(|span| {
@@ -527,15 +616,17 @@ impl xdrs::Validate for RepairedBlocks {
                     && height < span.to_block_height
             });
             ensure!(requested, "no span asked for height {height}");
-            ensure!(heights.insert(height), "two blocks at height {height}");
+            ensure!(seen.insert(height), "two blocks at height {height}");
+            heights.push(height);
         }
-        for block in self.blocks.iter() {
-            let basis = &block.consensus_basis;
-            let height = basis.value.proposal_header.block_height;
-            check_basis(basis, workers)
-                .with_context(|| format!("the block at height {height}"))?;
+        for (index, height) in heights.into_iter().enumerate() {
+            check_basis(&reply, move |reply: &RepairedBlocks| {
+                &reply.blocks[index].consensus_basis
+            })
+            .await
+            .with_context(|| format!("the block at height {height}"))?;
         }
-        Ok(())
+        Ok(unshare(reply))
     }
 }
 

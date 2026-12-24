@@ -42,6 +42,8 @@ blake3 = "1.8"
 ed25519-zebra = "5.0.1"
 sha2 = "0.11"
 thiserror = "2.0.16"
+# The tasks that hash a block's transactions (src/commitment.rs).
+tokio = { version = "1", features = ["rt"] }
 
 [dependencies.schemars]
 workspace = true
@@ -74,3 +76,6 @@ features = ["derive", "alloc", "schemars"]
 
 [dependencies.thruput-rpc-api]
 workspace = true
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
