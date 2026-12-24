@@ -193,6 +193,9 @@ pub enum RequestRefused {
     /// It names a negative block height.
     #[error("a negative block height")]
     InvalidHeight,
+    /// Its block spans are not each non-empty and ascending with a gap
+    /// between each and the next: the one encoding of the heights they cover.
+    NonCanonicalSpans,
     /// Its caller failed its check.
     #[error("the caller failed its check")]
     Caller(#[source] SignerRefused),
@@ -202,6 +205,12 @@ pub enum RequestRefused {
 /// from.
 trait RequestedHeights {
     fn heights(&self) -> impl Iterator<Item = BlockHeight>;
+
+    /// Whether it names its heights in their one encoding. Only a block
+    /// request names them in spans that could repeat one.
+    fn canonical(&self) -> bool {
+        true
+    }
 }
 
 impl RequestedHeights for MissingTxs {
@@ -230,11 +239,21 @@ impl RequestedHeights for MissingBlocks {
             .iter()
             .flat_map(|span| [span.from_block_height, span.to_block_height])
     }
+
+    fn canonical(&self) -> bool {
+        let mut end = None;
+        self.spans.0.iter().all(|span| {
+            let canonical = span.from_block_height < span.to_block_height
+                && end.is_none_or(|end| end < span.from_block_height);
+            end = Some(span.to_block_height);
+            canonical
+        })
+    }
 }
 
-/// Each signed repair request: every height it names is non-negative, which
-/// costs no signature check and so comes first, and its caller is a
-/// validator the receiver knows, who signed it.
+/// Each signed repair request: every height it names is non-negative and
+/// named once, which costs no signature check and so comes first, and its
+/// caller is a validator the receiver knows, who signed it.
 macro_rules! signed_request {
     ($($signed:ident . $payload:ident),* $(,)?) => {$(
         impl xdrs::Validate for $signed {
@@ -244,6 +263,9 @@ macro_rules! signed_request {
             fn validate(&self, known: &(dyn KnownValidators + '_)) -> Result<(), RequestRefused> {
                 if !self.$payload.heights().all(|height| height.as_blocks() >= 0) {
                     return Err(RequestRefused::InvalidHeight);
+                }
+                if !self.$payload.canonical() {
+                    return Err(RequestRefused::NonCanonicalSpans);
                 }
                 let key = signer_key(known, self.signer).map_err(RequestRefused::Caller)?;
                 if verifies_xdr(&key, &self.$payload, &self.signature) {
