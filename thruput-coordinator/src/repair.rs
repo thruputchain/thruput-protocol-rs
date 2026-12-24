@@ -40,8 +40,10 @@ pub struct SignedMissingTxs {
     pub missing_txs: MissingTxs,
 }
 
+// The transactions of the MissingTxs it answers, in its order.
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
+#[xdr(untrusted)]
 #[derive(schemars::JsonSchema)]
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[repr(C)]
@@ -57,7 +59,7 @@ pub struct RepairedTxs {
 #[repr(C)]
 pub struct SignedRepairedTxs {
     pub signature: Signature,
-    pub repaired_txs: RepairedTxs,
+    pub repaired_txs: xdrs::Untrusted<RepairedTxs>,
 }
 
 // missing proposal structures (v2)
@@ -83,8 +85,10 @@ pub struct SignedMissingProposal {
     pub missing_proposal: MissingProposal,
 }
 
+// The basis of the MissingProposal it answers, if the answering node has it.
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
+#[xdr(untrusted)]
 #[derive(schemars::JsonSchema)]
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[repr(C)]
@@ -100,7 +104,7 @@ pub struct RepairedProposal {
 #[repr(C)]
 pub struct SignedRepairedProposal {
     pub signature: Signature,
-    pub repaired_proposal: RepairedProposal,
+    pub repaired_proposal: xdrs::Untrusted<RepairedProposal>,
 }
 
 // missing slot structures (v2)
@@ -169,8 +173,11 @@ pub struct SignedMissingBlocks {
     pub missing_blocks: MissingBlocks,
 }
 
+// Blocks at heights that the MissingBlocks it answers names, at most one at
+// each, in no particular order.
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
+#[xdr(untrusted)]
 #[derive(schemars::JsonSchema)]
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[repr(C)]
@@ -186,7 +193,7 @@ pub struct RepairedBlocks {
 #[repr(C)]
 pub struct SignedRepairedBlocks {
     pub signature: Signature,
-    pub repaired_blocks: RepairedBlocks,
+    pub repaired_blocks: xdrs::Untrusted<RepairedBlocks>,
 }
 
 /// Each handler replies with anything that encodes like the reply type.
