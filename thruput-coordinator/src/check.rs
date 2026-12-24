@@ -8,8 +8,7 @@
 //! claims whether to check it at all.
 
 use crate::{
-    BatchValidationError, BlockHeight, BristleconeEnvelope,
-    BristleconeSignedQuorumSetSnapshot,
+    BlockHeight, BristleconeEnvelope, BristleconeSignedQuorumSetSnapshot,
     BristleconeSignedValidatorInfoSnapshot, ConsensusBasis, DisseminatedBasis,
     DogwoodDelivery, DogwoodDeliveryEnvelope, DogwoodRouting, DogwoodTree,
     MissingBlocks, MissingProposal, MissingSlot, MissingTxs, RepairedBlocks,
@@ -17,6 +16,7 @@ use crate::{
     SignedMissingProposal, SignedMissingSlot, SignedMissingTxs, TimePoint,
     ValidatorID, ValidatorPublicKey, commitment::proposal_txs_hash,
 };
+use anyhow::{Context as _, bail, ensure};
 use sha2::{Digest as _, Sha256};
 use std::collections::HashSet;
 use std::num::NonZeroUsize;
@@ -100,18 +100,21 @@ pub trait KnownValidators {
 }
 
 /// Why a value signed by a validator the receiver must know was refused.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum SignerRefused {
     /// The receiver does not know the signer.
+    #[error("the receiver does not know the signer")]
     Unknown { signer: ValidatorID },
     /// The key the receiver knows the signer by hashes to another ID. The
     /// receiver's contract is broken: a signature under any other key proves
     /// nothing about the signer.
+    #[error("the key known for the signer hashes to another ID")]
     KeyMismatch {
         signer: ValidatorID,
         found: ValidatorID,
     },
     /// The signature does not verify under the signer's key.
+    #[error("the signature does not verify under the signer's key")]
     BadSignature { signer: ValidatorID },
 }
 
@@ -180,12 +183,14 @@ impl xdrs::Validate for DogwoodDeliveryEnvelope {
 }
 
 /// Why a repair request was refused.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum RequestRefused {
     /// It names a negative block height.
+    #[error("a negative block height")]
     InvalidHeight,
     /// Its caller failed its check.
-    Caller(SignerRefused),
+    #[error("the caller failed its check")]
+    Caller(#[source] SignerRefused),
 }
 
 /// The block heights a repair request names, which a receiver derives keys
@@ -265,16 +270,18 @@ pub struct SnapshotClaims {
 }
 
 /// Why a discovery snapshot was refused.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum SnapshotRefused {
     /// Validator info signed by a validator other than the one it
     /// describes. Any node may relay a snapshot, but only the validator it
     /// describes may sign it.
+    #[error("signed by a validator other than the one it describes")]
     NotSelfSigned {
         signer: ValidatorID,
         validator: ValidatorID,
     },
     /// Its signature does not verify under the key it names.
+    #[error("the signature does not verify under the signer's key")]
     BadSignature { signer: ValidatorID },
 }
 
@@ -351,39 +358,25 @@ impl xdrs::Claims for BristleconeSignedValidatorInfoSnapshot {
 /// The most threads that hash one batch of a basis under check.
 const HASH_THREADS: NonZeroUsize = NonZeroUsize::new(20).unwrap();
 
-/// Why a consensus basis was refused.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum BasisRefused {
-    /// Its block height is negative.
-    InvalidHeight,
-    /// The segments of one of its batches do not add up.
-    Batch(BatchValidationError),
-    /// It lists another number of transactions than of their
-    /// nondeterministic data.
-    CountMismatch { txs: u64, data: u64 },
-    /// Its transactions are not the ones its value commits to.
-    HashMismatch,
-}
-
 /// Whether `basis` holds the transactions that its value commits to, at a
 /// valid height.
-fn check_basis(basis: &ConsensusBasis) -> Result<(), BasisRefused> {
-    if basis.value.proposal_header.block_height.as_blocks() < 0 {
-        return Err(BasisRefused::InvalidHeight);
-    }
+fn check_basis(basis: &ConsensusBasis) -> anyhow::Result<()> {
+    let height = basis.value.proposal_header.block_height;
+    ensure!(height.as_blocks() >= 0, "negative block height {height}");
     let proposal_txs = &basis.proposal_txs;
     let (txs, data) = (
         proposal_txs.signed_hash.items(),
         proposal_txs.nondeterministic_data.items(),
     );
-    if txs != data {
-        return Err(BasisRefused::CountMismatch { txs, data });
-    }
-    let hash = proposal_txs_hash(proposal_txs, HASH_THREADS)
-        .map_err(BasisRefused::Batch)?;
-    if hash != basis.value.proposal_txs_hash {
-        return Err(BasisRefused::HashMismatch);
-    }
+    ensure!(
+        txs == data,
+        "{txs} transactions with nondeterministic data for {data}"
+    );
+    let hash = proposal_txs_hash(proposal_txs, HASH_THREADS)?;
+    ensure!(
+        hash == basis.value.proposal_txs_hash,
+        "the transactions are not the ones the value commits to"
+    );
     Ok(())
 }
 
@@ -391,44 +384,35 @@ fn check_basis(basis: &ConsensusBasis) -> Result<(), BasisRefused> {
 /// Nothing says who proposed the value: consensus decides on it.
 impl xdrs::Validate for DisseminatedBasis {
     type Context<'a> = ();
-    type Error = BasisRefused;
+    type Error = anyhow::Error;
 
-    fn validate(&self, (): &()) -> Result<(), BasisRefused> {
+    fn validate(&self, (): &()) -> anyhow::Result<()> {
         check_basis(&self.basis)
     }
-}
-
-/// Why repaired transactions were refused.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TxsRefused {
-    /// It holds another number of transactions than were asked for.
-    CountMismatch { asked: usize, found: usize },
-    /// The transaction at `index` is not the one asked for there.
-    HashMismatch { index: usize },
 }
 
 /// Repaired transactions are the ones asked for, in the request's order.
 impl xdrs::Validate for RepairedTxs {
     type Context<'a> = MissingTxs;
-    type Error = TxsRefused;
+    type Error = anyhow::Error;
 
-    fn validate(&self, request: &MissingTxs) -> Result<(), TxsRefused> {
+    fn validate(&self, request: &MissingTxs) -> anyhow::Result<()> {
         let asked = &request.signed_tx_hashes;
-        if self.txs.len() != asked.len() {
-            return Err(TxsRefused::CountMismatch {
-                asked: asked.len(),
-                found: self.txs.len(),
-            });
-        }
+        ensure!(
+            self.txs.len() == asked.len(),
+            "{} transactions where {} were asked for",
+            self.txs.len(),
+            asked.len()
+        );
         let mismatch = self
             .txs
             .iter()
             .zip(asked.iter())
             .position(|(tx, hash)| sha256_xdr(tx) != **hash);
-        match mismatch {
-            Some(index) => Err(TxsRefused::HashMismatch { index }),
-            None => Ok(()),
+        if let Some(index) = mismatch {
+            bail!("transaction {index} is not the one asked for");
         }
+        Ok(())
     }
 }
 
@@ -437,60 +421,29 @@ fn sha256_xdr<T: xdrs::WriteXDR>(value: &T) -> [u8; 32] {
     Sha256::digest(encode(value)).into()
 }
 
-/// Why a repaired proposal was refused.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ProposalRefused {
-    /// Its value is at another height than was asked for.
-    HeightMismatch {
-        asked: BlockHeight,
-        found: BlockHeight,
-    },
-    /// Its value is not the one asked for.
-    ValueMismatch,
-    /// Its basis failed its check.
-    Basis(BasisRefused),
-}
-
 /// A repaired proposal is the basis of the value asked for, at the height
 /// asked for. A source that does not have it answers with none, which
 /// passes.
 impl xdrs::Validate for RepairedProposal {
     type Context<'a> = MissingProposal;
-    type Error = ProposalRefused;
+    type Error = anyhow::Error;
 
-    fn validate(
-        &self,
-        request: &MissingProposal,
-    ) -> Result<(), ProposalRefused> {
+    fn validate(&self, request: &MissingProposal) -> anyhow::Result<()> {
         let Some(basis) = &self.basis else {
             return Ok(());
         };
         let found = basis.value.proposal_header.block_height;
-        if found != request.block_height {
-            return Err(ProposalRefused::HeightMismatch {
-                asked: request.block_height,
-                found,
-            });
-        }
-        if sha256_xdr(&basis.value) != **request.value_hash {
-            return Err(ProposalRefused::ValueMismatch);
-        }
-        check_basis(basis).map_err(ProposalRefused::Basis)
+        let asked = request.block_height;
+        ensure!(
+            found == asked,
+            "a value at height {found} where height {asked} was asked for"
+        );
+        ensure!(
+            sha256_xdr(&basis.value) == **request.value_hash,
+            "the value is not the one asked for"
+        );
+        check_basis(basis)
     }
-}
-
-/// Why repaired blocks were refused.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum BlocksRefused {
-    /// No span asked for this block's height.
-    NotRequested { height: BlockHeight },
-    /// Two blocks are at this height.
-    Repeated { height: BlockHeight },
-    /// The basis of the block at this height failed its check.
-    Basis {
-        height: BlockHeight,
-        refused: BasisRefused,
-    },
 }
 
 /// Repaired blocks are at heights asked for, one at each, and each has a
@@ -499,9 +452,9 @@ pub enum BlocksRefused {
 /// are decoded, which is left to the receiver.
 impl xdrs::Validate for RepairedBlocks {
     type Context<'a> = MissingBlocks;
-    type Error = BlocksRefused;
+    type Error = anyhow::Error;
 
-    fn validate(&self, request: &MissingBlocks) -> Result<(), BlocksRefused> {
+    fn validate(&self, request: &MissingBlocks) -> anyhow::Result<()> {
         let mut heights = HashSet::new();
         for block in self.blocks.iter() {
             let height =
@@ -510,41 +463,34 @@ impl xdrs::Validate for RepairedBlocks {
                 span.from_block_height <= height
                     && height < span.to_block_height
             });
-            if !requested {
-                return Err(BlocksRefused::NotRequested { height });
-            }
-            if !heights.insert(height) {
-                return Err(BlocksRefused::Repeated { height });
-            }
+            ensure!(requested, "no span asked for height {height}");
+            ensure!(heights.insert(height), "two blocks at height {height}");
         }
         for block in self.blocks.iter() {
             let basis = &block.consensus_basis;
-            check_basis(basis).map_err(|refused| BlocksRefused::Basis {
-                height: basis.value.proposal_header.block_height,
-                refused,
-            })?;
+            let height = basis.value.proposal_header.block_height;
+            check_basis(basis)
+                .with_context(|| format!("the block at height {height}"))?;
         }
         Ok(())
     }
 }
 
-/// Why a routing message was refused: the route at `index` is not a tree of
-/// distinct validators rooted at the message's source.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct InvalidRoute {
-    pub index: usize,
-}
-
 /// A routing message holds route trees rooted at the validator it came from.
 impl xdrs::Validate for DogwoodRouting {
     type Context<'a> = ValidatorID;
-    type Error = InvalidRoute;
+    type Error = anyhow::Error;
 
-    fn validate(&self, source: &ValidatorID) -> Result<(), InvalidRoute> {
-        match self.routes.iter().position(|r| !is_route_from(source, r)) {
-            Some(index) => Err(InvalidRoute { index }),
-            None => Ok(()),
+    fn validate(&self, source: &ValidatorID) -> anyhow::Result<()> {
+        let invalid =
+            self.routes.iter().position(|r| !is_route_from(source, r));
+        if let Some(index) = invalid {
+            bail!(
+                "route {index} is not a tree of distinct validators rooted \
+                 at the message's source"
+            );
         }
+        Ok(())
     }
 }
 

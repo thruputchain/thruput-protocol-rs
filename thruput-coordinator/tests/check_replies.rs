@@ -3,9 +3,6 @@
 
 use sha2::{Digest as _, Sha256};
 use std::num::NonZeroUsize;
-use thruput_coordinator::check::{
-    BasisRefused, BlocksRefused, InvalidRoute, ProposalRefused, TxsRefused,
-};
 use thruput_coordinator::commitment::proposal_txs_hash;
 use thruput_coordinator::{
     BlockHeight, CatchupBlock, CatchupSpan, ConsensusBasis,
@@ -15,9 +12,23 @@ use thruput_coordinator::{
 };
 use xdrs::{Untrusted, Validate, VecM};
 
-fn check<T: Validate>(value: T, ctx: &T::Context<'_>) -> Result<(), T::Error> {
-    Untrusted::new(value).validate(ctx).map(|_| ())
+/// Whether `value` passes its check, or else why not, with every cause.
+fn check<T: Validate<Error = anyhow::Error>>(
+    value: T,
+    ctx: &T::Context<'_>,
+) -> Result<(), String> {
+    match Untrusted::new(value).validate(ctx) {
+        Ok(_) => Ok(()),
+        Err(refused) => Err(format!("{refused:#}")),
+    }
 }
+
+fn refused(why: &str) -> Result<(), String> {
+    Err(why.to_owned())
+}
+
+const WRONG_TXS: &str =
+    "the transactions are not the ones the value commits to";
 
 /// The all-zero `T`.
 fn zero<T: for<'r> xdrs::ReadXDR<'r>>() -> T {
@@ -61,19 +72,24 @@ fn a_disseminated_basis_holds_what_its_value_commits_to() {
     let check = |basis| check(DisseminatedBasis { basis }, &());
 
     assert_eq!(check(basis(0)), Ok(()));
-    assert_eq!(check(basis(-1)), Err(BasisRefused::InvalidHeight));
-    assert_eq!(check(swapped(basis(3))), Err(BasisRefused::HashMismatch));
+    assert_eq!(check(basis(-1)), refused("negative block height -1"));
+    assert_eq!(check(swapped(basis(3))), refused(WRONG_TXS));
 
     let mut miscounted = basis(3);
     miscounted.proposal_txs.signed_hash.segment_tokens.0[0] = 2;
     assert_eq!(
         check(miscounted),
-        Err(BasisRefused::CountMismatch { txs: 2, data: 1 })
+        refused("2 transactions with nondeterministic data for 1")
     );
 
     let mut torn = basis(3);
     torn.proposal_txs.signed_hash.segment_bytes.0[0] = 5;
-    assert!(matches!(check(torn), Err(BasisRefused::Batch(_))));
+    assert_eq!(
+        check(torn),
+        refused(
+            "byte length mismatch: segment_bytes sum to 5, xdr is 4 bytes"
+        )
+    );
 }
 
 #[test]
@@ -90,21 +106,18 @@ fn a_repaired_proposal_is_the_one_asked_for() {
     // The value asked for, but at another height than was asked for.
     assert_eq!(
         check(reply(Some(basis(3))), &request(4, hash)),
-        Err(ProposalRefused::HeightMismatch {
-            asked: height(4),
-            found: height(3)
-        })
+        refused("a value at height 3 where height 4 was asked for")
     );
     assert_eq!(
         check(
             reply(Some(basis(3))),
             &request(3, SHA256Hash::from([7; 32]))
         ),
-        Err(ProposalRefused::ValueMismatch)
+        refused("the value is not the one asked for")
     );
     assert_eq!(
         check(reply(Some(swapped(basis(3)))), &request(3, hash)),
-        Err(ProposalRefused::Basis(BasisRefused::HashMismatch))
+        refused(WRONG_TXS)
     );
 }
 
@@ -132,18 +145,15 @@ fn repaired_blocks_are_at_distinct_heights_asked_for() {
     // basis is hashed.
     assert_eq!(
         check(vec![swapped(basis(2)), basis(4)]),
-        Err(BlocksRefused::NotRequested { height: height(4) })
+        refused("no span asked for height 4")
     );
     assert_eq!(
         check(vec![basis(2), swapped(basis(2))]),
-        Err(BlocksRefused::Repeated { height: height(2) })
+        refused("two blocks at height 2")
     );
     assert_eq!(
         check(vec![basis(2), swapped(basis(3))]),
-        Err(BlocksRefused::Basis {
-            height: height(3),
-            refused: BasisRefused::HashMismatch
-        })
+        refused(&format!("the block at height 3: {WRONG_TXS}"))
     );
 }
 
@@ -161,11 +171,11 @@ fn repaired_transactions_are_the_ones_asked_for_in_order() {
     assert_eq!(check(vec![first.clone(), second.clone()]), Ok(()));
     assert_eq!(
         check(vec![first.clone(), first.clone()]),
-        Err(TxsRefused::HashMismatch { index: 1 })
+        refused("transaction 1 is not the one asked for")
     );
     assert_eq!(
         check(vec![first]),
-        Err(TxsRefused::CountMismatch { asked: 2, found: 1 })
+        refused("1 transactions where 2 were asked for")
     );
 }
 
@@ -202,7 +212,8 @@ fn a_routing_message_holds_trees_rooted_at_its_source() {
         ),
     ];
     for (name, nodes) in invalid {
-        assert_eq!(check(nodes), Err(InvalidRoute { index: 1 }), "{name}");
+        let why = check(nodes).unwrap_err();
+        assert!(why.starts_with("route 1 is not a tree"), "{name}: {why}");
     }
 }
 
