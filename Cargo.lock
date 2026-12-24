@@ -847,6 +847,7 @@ dependencies = [
  "thruput-scp",
  "thruput-xdr",
  "thruput-xdrs",
+ "tokio",
 ]
 
 [[package]]

@@ -2,33 +2,34 @@
 //! for or whom it came from.
 
 use sha2::{Digest as _, Sha256};
-use thruput_coordinator::check::Asked;
-use thruput_coordinator::commitment::{CallingThread, proposal_txs_hash};
+use std::sync::Arc;
+use thruput_coordinator::check::{
+    disseminated_basis, repaired_blocks, repaired_proposal, repaired_txs,
+};
+use thruput_coordinator::commitment::proposal_txs_hash;
 use thruput_coordinator::{
     BlockHeight, CatchupBlock, CatchupSpan, ConsensusBasis,
     ConsensusValueHash, DisseminatedBasis, DogwoodRouting, DogwoodTreeNode,
     MissingBlocks, MissingProposal, MissingTxs, ParallelBatch, RepairedBlocks,
     RepairedProposal, RepairedTxs, SHA256Hash, SignedTransaction, ValidatorID,
 };
-use xdrs::{Untrusted, Validate, VecM};
+use xdrs::{Untrusted, VecM};
 
-/// Whether `value` passes its check, or else why not, with every cause.
-fn check<T: Validate<Error = anyhow::Error>>(
-    value: T,
-    ctx: &T::Context<'_>,
-) -> Result<(), String> {
-    match Untrusted::new(value).validate(ctx) {
+/// Why a check refused a value, with every cause, if it did.
+fn outcome<T>(checked: anyhow::Result<T>) -> Result<(), String> {
+    match checked {
         Ok(_) => Ok(()),
         Err(refused) => Err(format!("{refused:#}")),
     }
 }
 
-/// The context of a reply to `request`.
-fn asked<R>(request: &R) -> Asked<'_, R> {
-    Asked {
-        request,
-        workers: &CallingThread,
-    }
+/// What `future` answers on a runtime with more than one worker.
+fn run<F: Future>(future: F) -> F::Output {
+    tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .build()
+        .unwrap()
+        .block_on(future)
 }
 
 fn refused(why: &str) -> Result<(), String> {
@@ -65,7 +66,7 @@ fn basis(blocks: i64) -> ConsensusBasis {
     basis.proposal_txs.signed_hash = one(1).into();
     basis.proposal_txs.nondeterministic_data = one(2).into();
     basis.value.proposal_txs_hash =
-        proposal_txs_hash(&basis.proposal_txs, &CallingThread).unwrap();
+        run(proposal_txs_hash(&Arc::new(basis.proposal_txs.clone()))).unwrap();
     basis
 }
 
@@ -77,7 +78,10 @@ fn swapped(mut basis: ConsensusBasis) -> ConsensusBasis {
 
 #[test]
 fn a_disseminated_basis_holds_what_its_value_commits_to() {
-    let check = |basis| check(DisseminatedBasis { basis }, &CallingThread);
+    let check = |basis| {
+        let basis = Untrusted::new(DisseminatedBasis { basis });
+        outcome(run(disseminated_basis(basis)))
+    };
 
     assert_eq!(check(basis(0)), Ok(()));
     assert_eq!(check(basis(-1)), refused("negative block height -1"));
@@ -114,26 +118,26 @@ fn a_repaired_proposal_is_the_one_asked_for() {
     };
     let hash = sha256(&basis(3).value);
     let reply = |basis| RepairedProposal { basis };
+    let check = |reply, request: &MissingProposal| {
+        outcome(run(repaired_proposal(Untrusted::new(reply), request)))
+    };
 
-    assert_eq!(
-        check(reply(Some(basis(3))), &asked(&request(3, hash))),
-        Ok(())
-    );
-    assert_eq!(check(reply(None), &asked(&request(3, hash))), Ok(()));
+    assert_eq!(check(reply(Some(basis(3))), &request(3, hash)), Ok(()));
+    assert_eq!(check(reply(None), &request(3, hash)), Ok(()));
     // The value asked for, but at another height than was asked for.
     assert_eq!(
-        check(reply(Some(basis(3))), &asked(&request(4, hash))),
+        check(reply(Some(basis(3))), &request(4, hash)),
         refused("a value at height 3 where height 4 was asked for")
     );
     assert_eq!(
         check(
             reply(Some(basis(3))),
-            &asked(&request(3, SHA256Hash::from([7; 32])))
+            &request(3, SHA256Hash::from([7; 32]))
         ),
         refused("the value is not the one asked for")
     );
     assert_eq!(
-        check(reply(Some(swapped(basis(3)))), &asked(&request(3, hash))),
+        check(reply(Some(swapped(basis(3)))), &request(3, hash)),
         refused(WRONG_TXS)
     );
 }
@@ -153,7 +157,8 @@ fn repaired_blocks_are_at_distinct_heights_asked_for() {
             signed_transactions: ParallelBatch::empty().into(),
         });
         let blocks = VecM(blocks.collect());
-        check(RepairedBlocks { blocks }, &asked(&request))
+        let reply = Untrusted::new(RepairedBlocks { blocks });
+        outcome(run(repaired_blocks(reply, &request)))
     };
 
     assert_eq!(check(vec![]), Ok(()));
@@ -183,7 +188,10 @@ fn repaired_transactions_are_the_ones_asked_for_in_order() {
         signed_tx_hashes: VecM(vec![sha256(&first), sha256(&second)]),
         consensus_value: basis(3).value,
     };
-    let check = |txs| check(RepairedTxs { txs: VecM(txs) }, &asked(&request));
+    let check = |txs| {
+        let reply = Untrusted::new(RepairedTxs { txs: VecM(txs) });
+        outcome(run(repaired_txs(reply, &request)))
+    };
 
     assert_eq!(check(vec![first.clone(), second.clone()]), Ok(()));
     assert_eq!(
@@ -213,7 +221,7 @@ fn a_routing_message_holds_trees_rooted_at_its_source() {
     let tree: &[(u8, u32)] = &[(1, 2), (2, 1), (4, 0), (3, 0)];
     let check = |nodes: &[(u8, u32)]| {
         let routes = VecM(vec![route(tree), route(nodes)]);
-        check(DogwoodRouting { routes }, &vid(1))
+        outcome(Untrusted::new(DogwoodRouting { routes }).validate(&vid(1)))
     };
 
     assert_eq!(check(&[(1, 0)]), Ok(()));

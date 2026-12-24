@@ -1,7 +1,12 @@
+use sha2::{Digest as _, Sha256};
+use std::sync::Arc;
 use thruput_coordinator::commitment::{
-    CallingThread, Workers, parallel_batch_hash, proposal_txs_hash,
+    parallel_batch_hash, proposal_txs_hash,
 };
-use thruput_coordinator::{ExtensionPoint, ParallelBatch, ProposalTxs};
+use thruput_coordinator::{
+    BatchCommit, ExtensionPoint, ParallelBatch, ProposalTxs, SHA256Hash,
+};
+use thruput_xdr::domain_separator::PARALLEL_BATCH;
 
 fn batch(tokens: &[u32], bytes: &[u32], xdr: &[u8]) -> ParallelBatch {
     ParallelBatch {
@@ -17,8 +22,8 @@ fn hex(hash: &[u8; 32]) -> String {
 
 /// Shared with hogd's `Mempool.ParallelBatchHashGoldenVectors` and chuckd's
 /// `TestHashParallelBatchVectors`.
-#[test]
-fn parallel_batch_hash_golden_vectors() {
+#[tokio::test]
+async fn parallel_batch_hash_golden_vectors() {
     let mut sizes = vec![300, 70000];
     sizes.resize(64, 1);
     let bytes: Vec<u8> = (0..70362u32).map(|j| (j % 251) as u8).collect();
@@ -38,15 +43,15 @@ fn parallel_batch_hash_golden_vectors() {
         ),
     ];
     for (batch, expected) in vectors {
-        let hash = parallel_batch_hash(&batch, &CallingThread).unwrap();
+        let hash = parallel_batch_hash(&Arc::new(batch)).await.unwrap();
         assert_eq!(hex(&hash), expected);
     }
 }
 
 /// Shared with hogd's `Mempool.ProposalTxsCompatibilityHashGoldenVector` and
 /// chuckd's `TestHashProposalTxsFastCompatibilityVector`.
-#[test]
-fn proposal_txs_hash_golden_vector() {
+#[tokio::test]
+async fn proposal_txs_hash_golden_vector() {
     let proposal_txs = ProposalTxs {
         ext: ExtensionPoint::_0,
         signed_hash: batch(
@@ -58,49 +63,69 @@ fn proposal_txs_hash_golden_vector() {
         nondeterministic_data: batch(&[1], &[4], &[0xde, 0xad, 0xbe, 0xef])
             .into(),
     };
-    let hash = proposal_txs_hash(&proposal_txs, &CallingThread).unwrap();
+    let hash = proposal_txs_hash(&Arc::new(proposal_txs)).await.unwrap();
     assert_eq!(
         hex(&hash),
         "556af4478a82e4991f0e5942afce8b66e6834cb4ecf88265d8aca7485d2d3ea3"
     );
 }
 
-#[test]
-fn a_batch_whose_segments_do_not_add_up_has_no_hash() {
+#[tokio::test]
+async fn a_batch_whose_segments_do_not_add_up_has_no_hash() {
     let batch = batch(&[1, 1], &[4, 5], &[0; 8]);
-    assert!(parallel_batch_hash(&batch, &CallingThread).is_err());
+    assert!(parallel_batch_hash(&Arc::new(batch)).await.is_err());
 }
 
-/// Runs every job on a thread of its own, but the last.
-struct AllButTheLast;
-
-impl Workers for AllButTheLast {
-    fn run(&self, jobs: usize, job: &(dyn Fn(usize) + Sync)) {
-        std::thread::scope(|scope| {
-            for index in 0..jobs.saturating_sub(1) {
-                scope.spawn(move || job(index));
-            }
-        });
-    }
-}
-
-/// The segments, 0 to 299 kB each, make several jobs, of one segment and of
-/// many. A job that the workers leave out does not change the hash.
-#[test]
-fn a_hash_does_not_depend_on_the_workers() {
-    let sizes: Vec<u32> = (0..60).map(|i| i % 4 * i % 7 * 50_000).collect();
+/// The definition of the hash, without tasks. The segments, of 0 to 900 kB,
+/// are hashed several to a job, one to a job and in several pieces.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn a_hash_shared_among_tasks_is_the_defined_one() {
+    let sizes: Vec<u32> = (0..90)
+        .map(|i| [0, 7, 40_000, 65_536, 900_000][i % 5])
+        .collect();
     let bytes: Vec<u8> = (0..sizes.iter().sum())
         .map(|j: u32| (j % 251) as u8)
         .collect();
-    let batch = batch(&vec![1; sizes.len()], &sizes, &bytes);
-    let alone = parallel_batch_hash(&batch, &CallingThread).unwrap();
-    assert_eq!(parallel_batch_hash(&batch, &AllButTheLast), Ok(alone));
-
-    let proposal_txs = ProposalTxs {
+    let mut rest = &bytes[..];
+    let segment_hashes = sizes.iter().map(|&size| {
+        let (segment, after) = rest.split_at(size as usize);
+        rest = after;
+        SHA256Hash::from(<[u8; 32]>::from(Sha256::digest(segment)))
+    });
+    let commit = BatchCommit {
         ext: ExtensionPoint::_0,
-        signed_hash: batch.clone().into(),
-        nondeterministic_data: batch.into(),
+        segment_tokens: xdrs::VecM(vec![1; sizes.len()]),
+        segment_bytes: xdrs::VecM(sizes.clone()),
+        segment_hashes: xdrs::VecM(segment_hashes.collect()),
     };
-    let alone = proposal_txs_hash(&proposal_txs, &CallingThread).unwrap();
-    assert_eq!(proposal_txs_hash(&proposal_txs, &AllButTheLast), Ok(alone));
+    let expected = Sha256::new()
+        .chain_update(PARALLEL_BATCH)
+        .chain_update(xdrs::cxs::encode(&commit).unwrap())
+        .finalize();
+
+    let batch = Arc::new(batch(&vec![1; sizes.len()], &sizes, &bytes));
+    let hash = parallel_batch_hash(&batch).await.unwrap();
+    assert_eq!(*hash, <[u8; 32]>::from(expected));
+    assert_eq!(Arc::strong_count(&batch), 1, "a task still holds the batch");
+}
+
+/// On a runtime of one thread, another task runs while a batch is hashed,
+/// even one whose bytes are all in one segment.
+#[tokio::test]
+async fn hashing_lets_other_tasks_run() {
+    const BYTES: u32 = 8 << 20;
+    let batch = Arc::new(batch(&[1], &[BYTES], &vec![0; BYTES as usize]));
+    let turns = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let other = tokio::spawn({
+        let turns = Arc::clone(&turns);
+        async move {
+            loop {
+                turns.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                tokio::task::yield_now().await;
+            }
+        }
+    });
+    parallel_batch_hash(&batch).await.unwrap();
+    other.abort();
+    assert!(turns.load(std::sync::atomic::Ordering::Relaxed) > 100);
 }

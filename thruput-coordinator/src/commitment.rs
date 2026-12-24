@@ -1,114 +1,187 @@
 //! The hashes that commit to a block's transactions: that of a
 //! [`ParallelBatch`], and the [`ProposalTxsHash`] of a [`ProposalTxs`]. Both
-//! spread their work over the threads that the caller lends ([`Workers`]),
-//! and start none of their own.
+//! hash a batch's segments in Tokio tasks, one for each worker of the
+//! runtime, which yield after every 64 KiB so as not to hold up the
+//! runtime's other tasks.
 
 use crate::{
     BatchCommit, BatchValidationError, ExtensionPoint, ParallelBatch,
     ProposalTxs, ProposalTxsCommit, ProposalTxsHash, SHA256Hash,
 };
 use sha2::{Digest as _, Sha256};
-use std::sync::OnceLock;
+use std::ops::Range;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use thruput_xdr::domain_separator::{PARALLEL_BATCH, PROPOSAL_TXS};
+use tokio::runtime::Handle;
+use tokio::task::{JoinSet, yield_now};
 use xdrs::VecM;
 
-/// Threads that a caller lends for the length of a call.
-pub trait Workers {
-    /// Calls `job` once with each index below `jobs`, on any threads, the
-    /// calling one included, and returns once every call has.
-    fn run(&self, jobs: usize, job: &(dyn Fn(usize) + Sync));
-}
-
-/// Lends no thread but the calling one.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct CallingThread;
-
-impl Workers for CallingThread {
-    fn run(&self, jobs: usize, job: &(dyn Fn(usize) + Sync)) {
-        (0..jobs).for_each(job);
-    }
-}
-
-/// `f` of each item, in order, computed by `workers`.
-pub(crate) fn map<I: Sync, T: Send + Sync>(
-    workers: &dyn Workers,
-    items: &[I],
-    f: impl Fn(&I) -> T + Sync,
-) -> Vec<T> {
-    let mut results = Vec::new();
-    results.resize_with(items.len(), OnceLock::new);
-    workers.run(items.len(), &|index| {
-        results[index].get_or_init(|| f(&items[index]));
-    });
-    // An index the workers left out is computed here, so that no answer
-    // depends on how they were implemented.
-    let results = results.into_iter().zip(items);
-    results
-        .map(|(result, item)| result.into_inner().unwrap_or_else(|| f(item)))
-        .collect()
-}
-
-/// The least work worth handing to another thread, in bytes to hash.
-const JOB_BYTES: usize = 256 * 1024;
+/// The most bytes hashed before a task yields: well under 100 us of work.
+pub(crate) const PIECE_BYTES: usize = 64 * 1024;
 /// What a segment costs to hash besides its bytes, in bytes to hash.
 const SEGMENT_OVERHEAD: usize = 64;
 
-/// The segments of `batch`, in order, if they add up to its bytes.
-fn segments(
-    batch: &ParallelBatch,
-) -> Result<Vec<&[u8]>, BatchValidationError> {
-    batch.validate()?;
-    let mut rest: &[u8] = batch.xdr.as_ref();
-    let mut segments = Vec::with_capacity(batch.segment_bytes.len());
-    for &segment_bytes in batch.segment_bytes.iter() {
-        let (segment, after) = rest.split_at(segment_bytes as usize);
-        segments.push(segment);
-        rest = after;
+/// What `job` answers for each index below `jobs`, in order. The jobs run in
+/// tasks, one for each worker of the runtime, and a task yields after each
+/// job. No task holds on to `job` once this returns, and dropping the future
+/// aborts them.
+pub(crate) async fn map<T, F, R>(jobs: usize, job: F) -> Vec<T>
+where
+    T: Send + 'static,
+    F: Fn(usize) -> R + Send + Sync + 'static,
+    R: Future<Output = T> + Send,
+{
+    if jobs <= 1 {
+        // Not worth a task.
+        return match jobs {
+            0 => Vec::new(),
+            _ => vec![job(0).await],
+        };
     }
-    Ok(segments)
-}
-
-/// The hash of each of `segments`, in order.
-fn segment_hashes(
-    segments: &[&[u8]],
-    workers: &dyn Workers,
-) -> Vec<SHA256Hash> {
-    // Runs of segments, each worth a job.
-    let mut jobs = Vec::new();
-    let mut rest = segments;
-    while !rest.is_empty() {
-        let mut bytes = 0;
-        let last = rest.iter().position(|segment| {
-            bytes += segment.len() + SEGMENT_OVERHEAD;
-            bytes >= JOB_BYTES
+    let shared = Arc::new((AtomicUsize::new(0), job));
+    let mut tasks = JoinSet::new();
+    for _ in 0..jobs.min(Handle::current().metrics().num_workers()) {
+        let shared = Arc::clone(&shared);
+        tasks.spawn(async move {
+            let (next, job) = &*shared;
+            let mut done = Vec::new();
+            loop {
+                let index = next.fetch_add(1, Ordering::Relaxed);
+                if index >= jobs {
+                    break;
+                }
+                done.push((index, job(index).await));
+                yield_now().await;
+            }
+            drop(shared);
+            done
         });
-        let (job, after) = rest.split_at(last.map_or(rest.len(), |i| i + 1));
-        jobs.push(job);
-        rest = after;
     }
-    let hashes = map(workers, &jobs, |job| {
-        job.iter()
-            .map(|segment| {
-                SHA256Hash::from(<[u8; 32]>::from(Sha256::digest(segment)))
-            })
-            .collect::<Vec<_>>()
-    });
-    hashes.concat()
+    drop(shared);
+
+    let mut results = Vec::with_capacity(jobs);
+    while let Some(done) = tasks.join_next().await {
+        match done {
+            Ok(done) => results.extend(done),
+            Err(error) if error.is_panic() => {
+                std::panic::resume_unwind(error.into_panic())
+            }
+            // The runtime is shutting down, and drops this future too.
+            Err(_) => std::future::pending().await,
+        }
+    }
+    results.sort_unstable_by_key(|(index, _)| *index);
+    results.into_iter().map(|(_, result)| result).collect()
 }
 
-/// The hash of the [`BatchCommit`] made from `batch` and the hashes of its
-/// segments.
-fn batch_commit_hash(
+/// Consecutive segments of a batch, which one job hashes: either several of
+/// at most [`PIECE_BYTES`] in all, or one of any size.
+struct Run {
+    /// Which of the batches.
+    batch: usize,
+    /// Where each segment lies in the batch's bytes.
+    segments: Vec<Range<usize>>,
+}
+
+/// Appends the runs of `batch`, the batch at `index`, if its segments add up
+/// to its bytes.
+fn push_runs(
+    runs: &mut Vec<Run>,
+    index: usize,
     batch: &ParallelBatch,
-    segment_hashes: Vec<SHA256Hash>,
-) -> SHA256Hash {
-    let commit = BatchCommit {
-        ext: ExtensionPoint::_0,
-        segment_tokens: batch.segment_tokens.clone(),
-        segment_bytes: batch.segment_bytes.clone(),
-        segment_hashes: VecM(segment_hashes),
+) -> Result<(), BatchValidationError> {
+    batch.validate()?;
+    let mut segments = Vec::new();
+    let mut cost = 0;
+    let mut start = 0;
+    for &segment_bytes in batch.segment_bytes.iter() {
+        let segment_bytes = segment_bytes as usize;
+        let segment_cost = segment_bytes + SEGMENT_OVERHEAD;
+        if cost + segment_cost > PIECE_BYTES && !segments.is_empty() {
+            let segments = std::mem::take(&mut segments);
+            runs.push(Run {
+                batch: index,
+                segments,
+            });
+            cost = 0;
+        }
+        cost += segment_cost;
+        segments.push(start..start + segment_bytes);
+        start += segment_bytes;
+    }
+    if !segments.is_empty() {
+        runs.push(Run {
+            batch: index,
+            segments,
+        });
+    }
+    Ok(())
+}
+
+/// The hash that commits to each of the batches that `batches` finds in
+/// `owner` (see [`parallel_batch_hash`]). No task holds `owner` once this
+/// returns.
+async fn batch_hashes<O, B, const N: usize>(
+    owner: &Arc<O>,
+    batches: B,
+) -> Result<[SHA256Hash; N], BatchValidationError>
+where
+    O: Send + Sync + 'static,
+    B: Fn(&O) -> [&ParallelBatch; N] + Clone + Send + Sync + 'static,
+{
+    // The batches hash as one, so that the tasks share all of the work.
+    let mut runs = Vec::new();
+    for (index, batch) in batches(owner).into_iter().enumerate() {
+        push_runs(&mut runs, index, batch)?;
+    }
+    let runs = Arc::new(runs);
+    let hashed = {
+        let (owner, batches, runs) =
+            (Arc::clone(owner), batches.clone(), Arc::clone(&runs));
+        map(runs.len(), move |index| {
+            let (owner, batches, runs) =
+                (Arc::clone(&owner), batches.clone(), Arc::clone(&runs));
+            async move {
+                let run = &runs[index];
+                let bytes: &[u8] = batches(&owner)[run.batch].xdr.as_ref();
+                let mut hashes = Vec::with_capacity(run.segments.len());
+                for segment in &run.segments {
+                    hashes.push(hash_bytes(&bytes[segment.clone()]).await);
+                }
+                hashes
+            }
+        })
+        .await
     };
-    SHA256Hash::from(separated_hash(PARALLEL_BATCH, &commit))
+
+    let mut segment_hashes = [const { Vec::new() }; N];
+    for (run, hashes) in runs.iter().zip(hashed) {
+        segment_hashes[run.batch].extend(hashes);
+    }
+    let mut segment_hashes = segment_hashes.into_iter();
+    Ok(batches(owner).map(|batch| {
+        let commit = BatchCommit {
+            ext: ExtensionPoint::_0,
+            segment_tokens: batch.segment_tokens.clone(),
+            segment_bytes: batch.segment_bytes.clone(),
+            segment_hashes: VecM(segment_hashes.next().unwrap_or_default()),
+        };
+        SHA256Hash::from(separated_hash(PARALLEL_BATCH, &commit))
+    }))
+}
+
+/// The SHA-256 hash of `bytes`, whose number a peer chooses. Yields after
+/// every [`PIECE_BYTES`].
+pub(crate) async fn hash_bytes(bytes: &[u8]) -> SHA256Hash {
+    let mut hasher = Sha256::new();
+    for (index, piece) in bytes.chunks(PIECE_BYTES).enumerate() {
+        if index > 0 {
+            yield_now().await;
+        }
+        hasher.update(piece);
+    }
+    SHA256Hash::from(<[u8; 32]>::from(hasher.finalize()))
 }
 
 /// The hash that commits to `batch`:
@@ -119,12 +192,11 @@ fn batch_commit_hash(
 ///
 /// of the [`BatchCommit`] made from it. Fails if the batch's segments do not
 /// add up to its bytes.
-pub fn parallel_batch_hash(
-    batch: &ParallelBatch,
-    workers: &dyn Workers,
+pub async fn parallel_batch_hash(
+    batch: &Arc<ParallelBatch>,
 ) -> Result<SHA256Hash, BatchValidationError> {
-    let hashes = segment_hashes(&segments(batch)?, workers);
-    Ok(batch_commit_hash(batch, hashes))
+    let [hash] = batch_hashes(batch, |batch| [batch]).await?;
+    Ok(hash)
 }
 
 /// The hash that a consensus value commits to `proposal_txs` with:
@@ -134,23 +206,33 @@ pub fn parallel_batch_hash(
 /// ```
 ///
 /// of the [`ProposalTxsCommit`] made from it.
-pub fn proposal_txs_hash(
-    proposal_txs: &ProposalTxs,
-    workers: &dyn Workers,
+pub async fn proposal_txs_hash(
+    proposal_txs: &Arc<ProposalTxs>,
 ) -> Result<ProposalTxsHash, BatchValidationError> {
-    let txs = &proposal_txs.signed_hash;
-    let data = &proposal_txs.nondeterministic_data;
-    // The two batches hash as one, so that the workers share all of it.
-    let mut both = segments(txs)?;
-    let txs_segments = both.len();
-    both.extend(segments(data)?);
-    let mut txs_hashes = segment_hashes(&both, workers);
-    let data_hashes = txs_hashes.split_off(txs_segments);
+    proposal_txs_hash_in(proposal_txs, |proposal_txs| proposal_txs).await
+}
 
+/// The [`proposal_txs_hash`] of the `ProposalTxs` that `find` finds in
+/// `owner`. No task holds `owner` once this returns.
+pub(crate) async fn proposal_txs_hash_in<O, F>(
+    owner: &Arc<O>,
+    find: F,
+) -> Result<ProposalTxsHash, BatchValidationError>
+where
+    O: Send + Sync + 'static,
+    F: Fn(&O) -> &ProposalTxs + Clone + Send + Sync + 'static,
+{
+    let ext = find(owner).ext.clone();
+    let [signed_hash_hash, nondeterministic_data_hash] =
+        batch_hashes(owner, move |owner: &O| {
+            let txs = find(owner);
+            [&*txs.signed_hash, &*txs.nondeterministic_data]
+        })
+        .await?;
     let commit = ProposalTxsCommit {
-        ext: proposal_txs.ext.clone(),
-        signed_hash_hash: batch_commit_hash(txs, txs_hashes),
-        nondeterministic_data_hash: batch_commit_hash(data, data_hashes),
+        ext,
+        signed_hash_hash,
+        nondeterministic_data_hash,
     };
     Ok(ProposalTxsHash::new(SHA256Hash::from(separated_hash(
         PROPOSAL_TXS,
