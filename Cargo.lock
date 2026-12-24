@@ -555,7 +555,7 @@ dependencies = [
 
 [[package]]
 name = "rpcthroughput_server"
-version = "0.87.0"
+version = "0.88.0"
 dependencies = [
  "thruput-rpc",
  "thruput-rpc-driver",
@@ -813,7 +813,7 @@ dependencies = [
 
 [[package]]
 name = "thruput-api-pins"
-version = "0.87.0"
+version = "0.88.0"
 dependencies = [
  "thruput-coordinator",
  "thruput-db-gateway",
@@ -831,7 +831,7 @@ dependencies = [
 
 [[package]]
 name = "thruput-coordinator"
-version = "0.87.0"
+version = "0.88.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -852,7 +852,7 @@ dependencies = [
 
 [[package]]
 name = "thruput-db-gateway"
-version = "0.87.0"
+version = "0.88.0"
 dependencies = [
  "async-trait",
  "schemars",
@@ -865,7 +865,7 @@ dependencies = [
 
 [[package]]
 name = "thruput-indexer"
-version = "0.87.0"
+version = "0.88.0"
 dependencies = [
  "async-trait",
  "schemars",
@@ -879,7 +879,7 @@ dependencies = [
 
 [[package]]
 name = "thruput-node-rpc"
-version = "0.87.0"
+version = "0.88.0"
 dependencies = [
  "async-trait",
  "schemars",
@@ -895,7 +895,7 @@ dependencies = [
 
 [[package]]
 name = "thruput-node-types"
-version = "0.87.0"
+version = "0.88.0"
 dependencies = [
  "schemars",
  "serde",
@@ -907,7 +907,7 @@ dependencies = [
 
 [[package]]
 name = "thruput-operator"
-version = "0.87.0"
+version = "0.88.0"
 dependencies = [
  "async-trait",
  "schemars",
@@ -920,7 +920,7 @@ dependencies = [
 
 [[package]]
 name = "thruput-rpc"
-version = "0.87.0"
+version = "0.88.0"
 dependencies = [
  "async-trait",
  "serde",
@@ -943,9 +943,9 @@ dependencies = [
 
 [[package]]
 name = "thruput-rpc-driver"
-version = "0.21.0"
+version = "0.21.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ddd5a8d43b41a897de9a759738dee54c0cd9d6a6a3a898b3c115d6a481744e9a"
+checksum = "999fb1cb5ed61491b017836f5d6089560d8c3674dd8f02d317b775154f4e8129"
 dependencies = [
  "async-trait",
  "libc",
@@ -959,7 +959,7 @@ dependencies = [
 
 [[package]]
 name = "thruput-scp"
-version = "0.87.0"
+version = "0.88.0"
 dependencies = [
  "async-trait",
  "schemars",
@@ -971,7 +971,7 @@ dependencies = [
 
 [[package]]
 name = "thruput-spec"
-version = "0.87.0"
+version = "0.88.0"
 dependencies = [
  "schemars",
  "serde",
@@ -981,11 +981,11 @@ dependencies = [
 
 [[package]]
 name = "thruput-syscall"
-version = "0.87.0"
+version = "0.88.0"
 
 [[package]]
 name = "thruput-trace"
-version = "0.87.0"
+version = "0.88.0"
 dependencies = [
  "schemars",
  "serde",
@@ -995,7 +995,7 @@ dependencies = [
 
 [[package]]
 name = "thruput-view"
-version = "0.87.0"
+version = "0.88.0"
 dependencies = [
  "async-trait",
  "schemars",
@@ -1011,7 +1011,7 @@ dependencies = [
 
 [[package]]
 name = "thruput-xdr"
-version = "0.87.0"
+version = "0.88.0"
 dependencies = [
  "bs58",
  "schemars",
@@ -1025,9 +1025,9 @@ dependencies = [
 
 [[package]]
 name = "thruput-xdr-common"
-version = "0.21.1"
+version = "0.21.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "62d62932076f84b249b769874e36ae6bb30c69b769a370669493bf89a86b479a"
+checksum = "edc1b025c66f8604d0c485935455a962da4c1366fb6b5fdb7a5f0c198628b0fd"
 dependencies = [
  "escape-bytes",
  "schemars",
@@ -1036,9 +1036,9 @@ dependencies = [
 
 [[package]]
 name = "thruput-xdr-derive"
-version = "0.21.1"
+version = "0.21.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2e19e20099ab7cb35a5baf38ec838bab17e7705e6c28b6d4b1d0b8eaf0de257b"
+checksum = "b85e40aa7a13430449352ecd6a1df498ed3076c58e3d25cef313c099af76fad6"
 dependencies = [
  "darling",
  "proc-macro2",
@@ -1048,7 +1048,7 @@ dependencies = [
 
 [[package]]
 name = "thruput-xdr-syscall-gen"
-version = "0.87.0"
+version = "0.88.0"
 dependencies = [
  "prettyplease",
  "proc-macro2",
@@ -1061,16 +1061,16 @@ dependencies = [
 
 [[package]]
 name = "thruput-xdr-syscall-tests"
-version = "0.87.0"
+version = "0.88.0"
 dependencies = [
  "thruput-xdr",
 ]
 
 [[package]]
 name = "thruput-xdrs"
-version = "0.21.1"
+version = "0.21.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "89169673f106442312dd6799935cc4fda489b058851653f5de53641dd8562542"
+checksum = "bf058b9f679ff8c61c2455ffda90b21a8a7eb432445f01cd246e6d939ec2ae0d"
 dependencies = [
  "schemars",
  "serde",
