@@ -202,7 +202,8 @@ pub struct DogwoodDelivery {
 // The most routes a routing message carries.
 pub const kDogwoodMaxRoutes: u32 = 32;
 
-// The routes its source disseminates, each rooted at that source.
+// The routes its source disseminates, each rooted at that source, in no
+// particular order.
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[xdr(untrusted)]

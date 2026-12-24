@@ -174,7 +174,7 @@ pub struct SignedMissingBlocks {
 }
 
 // Blocks at heights that the MissingBlocks it answers names, at most one at
-// each.
+// each, in no particular order.
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[xdr(untrusted)]
