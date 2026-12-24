@@ -20,7 +20,6 @@ use ::serde::{Deserialize, Serialize};
 // A "batch" contains a set of proposed transactions.
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
-#[xdr(untrusted)]
 #[derive(schemars::JsonSchema)]
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[repr(C)]

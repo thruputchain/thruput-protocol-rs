@@ -89,7 +89,7 @@ pub struct DisseminatedBasis {
 #[non_exhaustive]
 pub enum MultiplexMessage {
     MultiplexMessageSubmittedTxs {
-        submitted: xdrs::Untrusted<SubmittedTransactions>,
+        submitted: SubmittedTransactions,
     } = MultiplexMessageType::MultiplexMessageSubmittedTxs.0 as i32,
     MultiplexMessageConsensusBasis {
         basis: xdrs::Untrusted<DisseminatedBasis>,

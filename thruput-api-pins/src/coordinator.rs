@@ -92,7 +92,7 @@ pub mod repair {
     pub async fn client_repair_missing_slot(
         c: &S,
         arg0: &(impl EncodesAs<SignedMissingSlot> + ?Sized),
-    ) -> Result<xdrs::Untrusted<RepairedSlot>, RpcError> {
+    ) -> Result<RepairedSlot, RpcError> {
         c.repair_missing_slot(arg0).await
     }
     pub async fn client_repair_missing_blocks(

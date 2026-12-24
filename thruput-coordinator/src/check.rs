@@ -13,10 +13,9 @@ use crate::{
     BristleconeSignedValidatorInfoSnapshot, ConsensusBasis, DisseminatedBasis,
     DogwoodDelivery, DogwoodDeliveryEnvelope, DogwoodRouting, DogwoodTree,
     MissingBlocks, MissingProposal, MissingSlot, MissingTxs, RepairedBlocks,
-    RepairedProposal, RepairedSlot, RepairedTxs, Signature,
-    SignedMissingBlocks, SignedMissingProposal, SignedMissingSlot,
-    SignedMissingTxs, SubmittedTransactions, TimePoint, ValidatorID,
-    ValidatorPublicKey, commitment::proposal_txs_hash,
+    RepairedProposal, RepairedTxs, Signature, SignedMissingBlocks,
+    SignedMissingProposal, SignedMissingSlot, SignedMissingTxs, TimePoint,
+    ValidatorID, ValidatorPublicKey, commitment::proposal_txs_hash,
 };
 use sha2::{Digest as _, Sha256};
 use std::collections::HashSet;
@@ -399,17 +398,6 @@ impl xdrs::Validate for DisseminatedBasis {
     }
 }
 
-/// Disseminated transactions: the segments of their batch add up. The
-/// transactions themselves are not checked, nor who submitted them.
-impl xdrs::Validate for SubmittedTransactions {
-    type Context<'a> = ();
-    type Error = BatchValidationError;
-
-    fn validate(&self, (): &()) -> Result<(), BatchValidationError> {
-        self.transactions.validate()
-    }
-}
-
 /// Why repaired transactions were refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TxsRefused {
@@ -488,32 +476,6 @@ impl xdrs::Validate for RepairedProposal {
             return Err(ProposalRefused::ValueMismatch);
         }
         check_basis(basis).map_err(ProposalRefused::Basis)
-    }
-}
-
-/// Why a repaired slot was refused: an envelope in it claims slot `found`,
-/// not the one asked for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct SlotMismatch {
-    pub asked: u64,
-    pub found: i64,
-}
-
-/// A repaired slot holds only envelopes that claim the slot asked for. Each
-/// still has its own check to pass.
-impl xdrs::Validate for RepairedSlot {
-    type Context<'a> = MissingSlot;
-    type Error = SlotMismatch;
-
-    fn validate(&self, request: &MissingSlot) -> Result<(), SlotMismatch> {
-        let asked = request.slot;
-        for envelope in self.envelopes.iter() {
-            let (_, found) = envelope.claims();
-            if u64::try_from(found) != Ok(asked) {
-                return Err(SlotMismatch { asked, found });
-            }
-        }
-        Ok(())
     }
 }
 

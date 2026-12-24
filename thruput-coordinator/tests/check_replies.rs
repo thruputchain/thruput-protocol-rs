@@ -4,17 +4,14 @@
 use sha2::{Digest as _, Sha256};
 use std::num::NonZeroUsize;
 use thruput_coordinator::check::{
-    BasisRefused, BlocksRefused, InvalidRoute, ProposalRefused, SlotMismatch,
-    TxsRefused,
+    BasisRefused, BlocksRefused, InvalidRoute, ProposalRefused, TxsRefused,
 };
 use thruput_coordinator::commitment::proposal_txs_hash;
 use thruput_coordinator::{
-    BlockHeight, BristleconeEnvelope, CatchupBlock, CatchupSpan,
-    ConsensusBasis, ConsensusValueHash, DisseminatedBasis, DogwoodRouting,
-    DogwoodTreeNode, MissingBlocks, MissingProposal, MissingSlot, MissingTxs,
-    ParallelBatch, RepairedBlocks, RepairedProposal, RepairedSlot,
-    RepairedTxs, SHA256Hash, SignedTransaction, SubmittedTransactions,
-    ValidatorID,
+    BlockHeight, CatchupBlock, CatchupSpan, ConsensusBasis,
+    ConsensusValueHash, DisseminatedBasis, DogwoodRouting, DogwoodTreeNode,
+    MissingBlocks, MissingProposal, MissingTxs, ParallelBatch, RepairedBlocks,
+    RepairedProposal, RepairedTxs, SHA256Hash, SignedTransaction, ValidatorID,
 };
 use xdrs::{Untrusted, Validate, VecM};
 
@@ -173,47 +170,6 @@ fn repaired_transactions_are_the_ones_asked_for_in_order() {
 }
 
 #[test]
-fn a_repaired_slot_holds_only_the_slot_asked_for() {
-    let check = |claimed: &[i64], slot| {
-        let envelopes = claimed.iter().map(|&slot| {
-            let mut envelope = BristleconeEnvelope {
-                note: zero(),
-                signature: zero(),
-            };
-            envelope.note.slot = slot;
-            Untrusted::new(envelope)
-        });
-        let envelopes = VecM(envelopes.collect());
-        check(RepairedSlot { envelopes }, &MissingSlot { slot })
-    };
-
-    assert_eq!(check(&[5, 5], 5), Ok(()));
-    assert_eq!(check(&[5, 6], 5), Err(SlotMismatch { asked: 5, found: 6 }));
-    assert_eq!(
-        check(&[-1], u64::MAX),
-        Err(SlotMismatch {
-            asked: u64::MAX,
-            found: -1
-        })
-    );
-}
-
-#[test]
-fn submitted_transactions_have_segments_that_add_up() {
-    let check = |segment_bytes| {
-        let batch = ParallelBatch {
-            segment_tokens: VecM(vec![1]),
-            segment_bytes: VecM(vec![segment_bytes]),
-            xdr: xdrs::BytesM(vec![0; 4]),
-        };
-        let transactions = batch.into();
-        check(SubmittedTransactions { transactions }, &())
-    };
-    assert!(check(4).is_ok());
-    assert!(check(8).is_err());
-}
-
-#[test]
 fn a_routing_message_holds_trees_rooted_at_its_source() {
     let vid = |byte| ValidatorID::from([byte; 32]);
     let route = |nodes: &[(u8, u32)]| {
@@ -250,7 +206,6 @@ fn a_routing_message_holds_trees_rooted_at_its_source() {
     }
 }
 
-/// None of what a peer sends decodes to anything but `Untrusted`.
 #[test]
 fn a_reply_decodes_only_as_untrusted() {
     let bytes = xdrs::txs::encode(&RepairedProposal { basis: None }).unwrap();

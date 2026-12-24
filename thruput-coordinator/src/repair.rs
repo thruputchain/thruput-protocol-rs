@@ -133,7 +133,6 @@ pub struct SignedMissingSlot {
 // order.
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
-#[xdr(untrusted)]
 #[derive(schemars::JsonSchema)]
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[repr(C)]
@@ -149,7 +148,7 @@ pub struct RepairedSlot {
 #[repr(C)]
 pub struct SignedRepairedSlot {
     pub signature: Signature,
-    pub repaired_slot: xdrs::Untrusted<RepairedSlot>,
+    pub repaired_slot: RepairedSlot,
 }
 
 // missing block structures (v2)
