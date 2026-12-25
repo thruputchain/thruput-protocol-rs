@@ -19,7 +19,7 @@ use crate::{
     RepairedProposal, RepairedTxs, SHA256Hash, Signature, SignedMissingBlocks,
     SignedMissingProposal, SignedMissingSlot, SignedMissingTxs, TimePoint,
     ValidatorID, ValidatorPublicKey,
-    commitment::{map, proposal_txs_hash_in},
+    commitment::{map, proposal_txs_hash},
 };
 use anyhow::{Context as _, bail, ensure};
 use sha2::{Digest as _, Sha256};
@@ -442,14 +442,9 @@ impl xdrs::Claims for BristleconeSignedValidatorInfoSnapshot {
     }
 }
 
-/// Whether the basis that `find` finds in `owner` holds the transactions that
-/// its value commits to, at a valid height. On success no task holds `owner`.
-async fn check_basis<O, F>(owner: &Arc<O>, find: F) -> anyhow::Result<()>
-where
-    O: Send + Sync + 'static,
-    F: Fn(&O) -> &ConsensusBasis + Clone + Send + Sync + 'static,
-{
-    let basis = find(owner);
+/// Whether `basis` holds the transactions that its value commits to, at a
+/// valid height.
+async fn check_basis(basis: &ConsensusBasis) -> anyhow::Result<()> {
     let height = basis.value.proposal_header.block_height;
     ensure!(height.as_blocks() >= 0, "negative block height {height}");
     let (txs, data) = (
@@ -461,20 +456,12 @@ where
         "{txs} transactions with nondeterministic data for {data}"
     );
     let committed = &basis.value.proposal_txs_hash;
-    let hash = proposal_txs_hash_in(owner, move |owner: &O| {
-        &find(owner).proposal_txs
-    })
-    .await?;
+    let hash = proposal_txs_hash(&basis.proposal_txs).await?;
     ensure!(
         hash == *committed,
         "the transactions are not the ones the value commits to"
     );
     Ok(())
-}
-
-/// The value that a check shared with its tasks, all of which have ended.
-fn unshare<T>(value: Arc<T>) -> T {
-    Arc::into_inner(value).expect("a check's tasks let go of its value")
 }
 
 /// A disseminated basis holds the transactions that its value commits to.
@@ -484,9 +471,8 @@ impl xdrs::ValidateAsync for DisseminatedBasis {
     type Error = anyhow::Error;
 
     async fn validate_async(self, (): &()) -> anyhow::Result<Self> {
-        let payload = Arc::new(self);
-        check_basis(&payload, |payload: &Self| &payload.basis).await?;
-        Ok(unshare(payload))
+        check_basis(&self.basis).await?;
+        Ok(self)
     }
 }
 
@@ -540,7 +526,7 @@ impl xdrs::ValidateAsync for RepairedTxs {
         if let Some(index) = mismatch {
             bail!("transaction {index} is not the one asked for");
         }
-        Ok(unshare(reply))
+        Ok(Arc::into_inner(reply).expect("the hashing tasks have ended"))
     }
 }
 
@@ -560,7 +546,7 @@ impl xdrs::ValidateAsync for RepairedProposal {
         self,
         request: &MissingProposal,
     ) -> anyhow::Result<Self> {
-        let Some(basis) = self.basis else {
+        let Some(basis) = &self.basis else {
             return Ok(self);
         };
         let found = basis.value.proposal_header.block_height;
@@ -573,11 +559,8 @@ impl xdrs::ValidateAsync for RepairedProposal {
             sha256_xdr(&basis.value) == **request.value_hash,
             "the value is not the one asked for"
         );
-        let basis = Arc::new(basis);
-        check_basis(&basis, |basis| basis).await?;
-        Ok(Self {
-            basis: Some(unshare(basis)),
-        })
+        check_basis(basis).await?;
+        Ok(self)
     }
 }
 
@@ -593,10 +576,8 @@ impl xdrs::ValidateAsync for RepairedBlocks {
         self,
         request: &MissingBlocks,
     ) -> anyhow::Result<Self> {
-        let reply = Arc::new(self);
-        let mut heights = Vec::with_capacity(reply.blocks.len());
         let mut seen = HashSet::new();
-        for block in reply.blocks.iter() {
+        for block in self.blocks.iter() {
             let height =
                 block.consensus_basis.value.proposal_header.block_height;
             let requested = request.spans.iter().any(|span| {
@@ -605,16 +586,15 @@ impl xdrs::ValidateAsync for RepairedBlocks {
             });
             ensure!(requested, "no span asked for height {height}");
             ensure!(seen.insert(height), "two blocks at height {height}");
-            heights.push(height);
         }
-        for (index, height) in heights.into_iter().enumerate() {
-            check_basis(&reply, move |reply: &RepairedBlocks| {
-                &reply.blocks[index].consensus_basis
-            })
-            .await
-            .with_context(|| format!("the block at height {height}"))?;
+        for block in self.blocks.iter() {
+            let basis = &block.consensus_basis;
+            check_basis(basis).await.with_context(|| {
+                let height = basis.value.proposal_header.block_height;
+                format!("the block at height {height}")
+            })?;
         }
-        Ok(unshare(reply))
+        Ok(self)
     }
 }
 

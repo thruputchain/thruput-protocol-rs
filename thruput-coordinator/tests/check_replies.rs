@@ -59,28 +59,34 @@ fn basis(blocks: i64) -> ConsensusBasis {
         segment_bytes: VecM(vec![4]),
         xdr: xdrs::BytesM(vec![byte; 4]),
     };
-    let proposal_txs = || ProposalTxs {
+    let proposal_txs = Arc::new(ProposalTxs {
         ext: ExtensionPoint::_0,
         signed_hash: one(1).into(),
         nondeterministic_data: one(2).into(),
-    };
+    });
     let mut basis: ConsensusBasis = zero();
     basis.value.proposal_header.block_height = height(blocks);
     basis.value.proposal_txs_hash =
-        run(proposal_txs_hash(&Arc::new(proposal_txs()))).unwrap();
-    basis.proposal_txs = proposal_txs();
+        run(proposal_txs_hash(&proposal_txs)).unwrap();
+    basis.proposal_txs = proposal_txs;
     basis
+}
+
+/// The transactions of `basis`, to change.
+fn txs_mut(basis: &mut ConsensusBasis) -> &mut ProposalTxs {
+    Arc::get_mut(&mut basis.proposal_txs).unwrap()
 }
 
 /// `basis` with transactions that its value does not commit to.
 fn swapped(mut basis: ConsensusBasis) -> ConsensusBasis {
-    basis.proposal_txs.signed_hash.xdr.0[0] ^= 1;
+    txs_mut(&mut basis).signed_hash.xdr.0[0] ^= 1;
     basis
 }
 
 #[test]
 fn a_disseminated_basis_holds_what_its_value_commits_to() {
     let check = |basis| {
+        let basis = Arc::new(basis);
         let basis = Untrusted::new(DisseminatedBasis { basis });
         outcome(run(basis.validate_async(&())))
     };
@@ -91,19 +97,19 @@ fn a_disseminated_basis_holds_what_its_value_commits_to() {
 
     // The height shows before the check, whatever the check would say.
     let unchecked = Untrusted::new(DisseminatedBasis {
-        basis: swapped(basis(3)),
+        basis: Arc::new(swapped(basis(3))),
     });
     assert_eq!(unchecked.claims(), height(3));
 
     let mut miscounted = basis(3);
-    miscounted.proposal_txs.signed_hash.segment_tokens.0[0] = 2;
+    txs_mut(&mut miscounted).signed_hash.segment_tokens.0[0] = 2;
     assert_eq!(
         check(miscounted),
         refused("2 transactions with nondeterministic data for 1")
     );
 
     let mut torn = basis(3);
-    torn.proposal_txs.signed_hash.segment_bytes.0[0] = 5;
+    txs_mut(&mut torn).signed_hash.segment_bytes.0[0] = 5;
     assert_eq!(
         check(torn),
         refused(
@@ -119,7 +125,9 @@ fn a_repaired_proposal_is_the_one_asked_for() {
         value_hash: ConsensusValueHash::new(value_hash),
     };
     let hash = sha256(&basis(3).value);
-    let reply = |basis| RepairedProposal { basis };
+    let reply = |basis: Option<ConsensusBasis>| RepairedProposal {
+        basis: basis.map(Arc::new),
+    };
     let check = |reply, request: &MissingProposal| {
         outcome(run(Untrusted::new(reply).validate_async(request)))
     };
@@ -155,8 +163,8 @@ fn repaired_blocks_are_at_distinct_heights_asked_for() {
     };
     let check = |bases: Vec<ConsensusBasis>| {
         let blocks = bases.into_iter().map(|consensus_basis| CatchupBlock {
-            consensus_basis,
-            signed_transactions: ParallelBatch::empty().into(),
+            consensus_basis: Arc::new(consensus_basis),
+            signed_transactions: Arc::new(ParallelBatch::empty().into()),
         });
         let blocks = VecM(blocks.collect());
         let reply = Untrusted::new(RepairedBlocks { blocks });

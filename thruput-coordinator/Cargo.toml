@@ -52,7 +52,7 @@ workspace = true
 optional = true
 version = "1.0.219"
 default-features = false
-features = ["derive"]
+features = ["derive", "rc"]
 
 [dependencies.thruput-scp]
 workspace = true
