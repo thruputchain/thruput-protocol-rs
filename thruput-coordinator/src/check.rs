@@ -15,11 +15,13 @@ use crate::{
     BlockHeight, BristleconeEnvelope, BristleconeSignedQuorumSetSnapshot,
     BristleconeSignedValidatorInfoSnapshot, ConsensusBasis, DisseminatedBasis,
     DogwoodDelivery, DogwoodDeliveryEnvelope, DogwoodRouting, DogwoodTree,
-    MissingBlocks, MissingProposal, MissingSlot, MissingTxs, RepairedBlocks,
-    RepairedProposal, RepairedTxs, SHA256Hash, Signature, SignedMissingBlocks,
-    SignedMissingProposal, SignedMissingSlot, SignedMissingTxs, TimePoint,
-    ValidatorID, ValidatorPublicKey,
+    MissingBlocks, MissingProposal, MissingSlot, MissingTxs, MissingValues,
+    RepairedBlocks, RepairedProposal, RepairedTxs, RepairedValues, SHA256Hash,
+    Signature, SignedMissingBlocks, SignedMissingProposal, SignedMissingSlot,
+    SignedMissingTxs, SignedMissingValues, TimePoint, ValidatorID,
+    ValidatorPublicKey,
     commitment::{map, proposal_txs_hash_in},
+    kRepairMaxValues,
 };
 use anyhow::{Context as _, bail, ensure};
 use sha2::{Digest as _, Sha256};
@@ -202,6 +204,9 @@ pub enum RequestRefused {
     /// request.
     #[error("block spans that cover too many heights")]
     TooManyHeights,
+    /// It asks for no values, or for more than a reply holds.
+    #[error("{max_values} values asked for, not 1 to {kRepairMaxValues}")]
+    ValueCount { max_values: u32 },
     /// Its caller failed its check.
     #[error("the caller failed its check")]
     Caller(#[source] SignerRefused),
@@ -220,6 +225,12 @@ impl RequestedHeights for MissingTxs {
 }
 
 impl RequestedHeights for MissingProposal {
+    fn heights(&self) -> impl Iterator<Item = BlockHeight> {
+        std::iter::once(self.block_height)
+    }
+}
+
+impl RequestedHeights for MissingValues {
     fn heights(&self) -> impl Iterator<Item = BlockHeight> {
         std::iter::once(self.block_height)
     }
@@ -344,6 +355,26 @@ impl xdrs::Validate for SignedMissingBlocks {
             return Err(RequestRefused::TooManyHeights);
         }
         signed_by(limits.known, self.signer, request, &self.signature)
+    }
+}
+
+/// A signed request for values: as each repair request, and it asks for no
+/// more than a reply holds, which is checked before the signature.
+impl xdrs::Validate for SignedMissingValues {
+    type Context<'a> = dyn KnownValidators + 'a;
+    type Error = RequestRefused;
+
+    fn validate(
+        &self,
+        known: &(dyn KnownValidators + '_),
+    ) -> Result<(), RequestRefused> {
+        let request = &self.missing_values;
+        non_negative(request)?;
+        let max_values = request.max_values;
+        if !(1..=kRepairMaxValues).contains(&max_values) {
+            return Err(RequestRefused::ValueCount { max_values });
+        }
+        signed_by(known, self.signer, request, &self.signature)
     }
 }
 
@@ -615,6 +646,38 @@ impl xdrs::ValidateAsync for RepairedBlocks {
             .with_context(|| format!("the block at height {height}"))?;
         }
         Ok(unshare(reply))
+    }
+}
+
+/// Repaired values are the one asked for, then each one's parent, by hash and
+/// height, and no more than were asked for. A source that lacks some answers
+/// with fewer, or none, which passes.
+impl xdrs::Validate for RepairedValues {
+    type Context<'a> = MissingValues;
+    type Error = anyhow::Error;
+
+    fn validate(&self, request: &MissingValues) -> anyhow::Result<()> {
+        let (found, asked) = (self.values.len(), request.max_values);
+        ensure!(
+            u32::try_from(found).is_ok_and(|found| found <= asked),
+            "{found} values where at most {asked} were asked for"
+        );
+        let mut hash = &request.value_hash;
+        for (depth, value) in (0i64..).zip(self.values.iter()) {
+            ensure!(
+                sha256_xdr(value) == ***hash,
+                "value {depth} is not the one its successor names"
+            );
+            let height = value.proposal_header.block_height;
+            ensure!(
+                request.block_height.checked_blocks_since(height)
+                    == Some(depth),
+                "value {depth} is at height {height}, asked for from {}",
+                request.block_height
+            );
+            hash = &value.prev_hash;
+        }
+        Ok(())
     }
 }
 

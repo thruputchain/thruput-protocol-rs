@@ -5,11 +5,11 @@ use sha2::{Digest as _, Sha256};
 use std::sync::Arc;
 use thruput_coordinator::commitment::proposal_txs_hash;
 use thruput_coordinator::{
-    BlockHeight, CatchupBlock, CatchupSpan, ConsensusBasis,
+    BlockHeight, CatchupBlock, CatchupSpan, ConsensusBasis, ConsensusValue,
     ConsensusValueHash, DisseminatedBasis, DogwoodRouting, DogwoodTreeNode,
-    ExtensionPoint, MissingBlocks, MissingProposal, MissingTxs, ParallelBatch,
-    ProposalTxs, RepairedBlocks, RepairedProposal, RepairedTxs, SHA256Hash,
-    SignedTransaction, ValidatorID,
+    ExtensionPoint, MissingBlocks, MissingProposal, MissingTxs, MissingValues,
+    ParallelBatch, ProposalTxs, RepairedBlocks, RepairedProposal, RepairedTxs,
+    RepairedValues, SHA256Hash, SignedTransaction, ValidatorID,
 };
 use xdrs::{Untrusted, VecM};
 
@@ -141,6 +141,74 @@ fn a_repaired_proposal_is_the_one_asked_for() {
     assert_eq!(
         check(reply(Some(swapped(basis(3)))), &request(3, hash)),
         refused(WRONG_TXS)
+    );
+}
+
+/// A chain of `length` values up to height `tip`, the newest first.
+fn chain(tip: i64, length: i64) -> Vec<ConsensusValue> {
+    let mut parent = SHA256Hash::from([9; 32]);
+    let mut values: Vec<_> = (tip + 1 - length..=tip)
+        .map(|blocks| {
+            let mut value: ConsensusValue = zero();
+            value.proposal_header.block_height = height(blocks);
+            value.prev_hash = ConsensusValueHash::new(parent);
+            parent = sha256(&value);
+            value
+        })
+        .collect();
+    values.reverse();
+    values
+}
+
+#[test]
+fn repaired_values_are_a_chain_from_the_one_asked_for() {
+    let values = chain(9, 4);
+    let request = |blocks, max_values| MissingValues {
+        block_height: height(blocks),
+        value_hash: ConsensusValueHash::new(sha256(&values[0])),
+        max_values,
+    };
+    let check = |values: &[ConsensusValue], request: &MissingValues| {
+        let values = VecM(values.to_vec());
+        let reply = Untrusted::new(RepairedValues { values });
+        outcome(reply.validate(request))
+    };
+
+    // All that were asked for, or fewer, from the newest.
+    for held in 0..=values.len() {
+        assert_eq!(check(&values[..held], &request(9, 4)), Ok(()), "{held}");
+    }
+    assert_eq!(
+        check(&values, &request(9, 3)),
+        refused("4 values where at most 3 were asked for")
+    );
+
+    let unlinked = |depth: usize| {
+        refused(&format!("value {depth} is not the one its successor names"))
+    };
+    assert_eq!(check(&values[1..], &request(9, 4)), unlinked(0));
+    let mut altered = values.clone();
+    altered[2].proposal_txs_hash = SHA256Hash::from([7; 32]).into();
+    assert_eq!(check(&altered, &request(9, 4)), unlinked(2));
+    let skipped = [values[0].clone(), values[2].clone()];
+    assert_eq!(check(&skipped, &request(9, 4)), unlinked(1));
+
+    // The value asked for, but at another height than was asked for.
+    assert_eq!(
+        check(&values, &request(8, 4)),
+        refused("value 0 is at height 9, asked for from 8")
+    );
+    // Linked by hash, but not at consecutive heights.
+    let mut child = values[0].clone();
+    child.proposal_header.block_height = height(11);
+    child.prev_hash = ConsensusValueHash::new(sha256(&values[0]));
+    let gapped = MissingValues {
+        value_hash: ConsensusValueHash::new(sha256(&child)),
+        ..request(11, 4)
+    };
+    assert_eq!(
+        check(&[child, values[0].clone()], &gapped),
+        refused("value 1 is at height 9, asked for from 11")
     );
 }
 

@@ -9,9 +9,9 @@ use thruput_coordinator::{
     LoadgenExtensionResult, LoadgenInterface_LoadgenInterfaceV1,
     LoadgenInterface_LoadgenInterfaceV1_Client, LoadgenResult, Repair_Repair2,
     Repair_Repair2_Client, RepairedBlocks, RepairedProposal, RepairedSlot,
-    RepairedTxs, SignedCatchupBlocksRequest, SignedCatchupBlocksResult,
-    SignedMissingBlocks, SignedMissingProposal, SignedMissingSlot,
-    SignedMissingTxs,
+    RepairedTxs, RepairedValues, SignedCatchupBlocksRequest,
+    SignedCatchupBlocksResult, SignedMissingBlocks, SignedMissingProposal,
+    SignedMissingSlot, SignedMissingTxs, SignedMissingValues,
 };
 use thruput_rpc_api::{ProgramError, RpcError};
 use xdrs::EncodesAs;
@@ -101,6 +101,12 @@ pub mod repair {
     ) -> Result<xdrs::Untrusted<RepairedBlocks>, RpcError> {
         c.repair_missing_blocks(arg0).await
     }
+    pub async fn client_repair_missing_values(
+        c: &S,
+        arg0: &(impl EncodesAs<SignedMissingValues> + ?Sized),
+    ) -> Result<xdrs::Untrusted<RepairedValues>, RpcError> {
+        c.repair_missing_values(arg0).await
+    }
 
     pub async fn trait_repair_null<T: Repair_Repair2>(
         t: &T,
@@ -130,6 +136,12 @@ pub mod repair {
         arg0: xdrs::Untrusted<SignedMissingBlocks>,
     ) -> Result<impl EncodesAs<RepairedBlocks>, ProgramError> {
         t.repair_missing_blocks(arg0).await
+    }
+    pub async fn trait_repair_missing_values<T: Repair_Repair2>(
+        t: &T,
+        arg0: xdrs::Untrusted<SignedMissingValues>,
+    ) -> Result<impl EncodesAs<RepairedValues>, ProgramError> {
+        t.repair_missing_values(arg0).await
     }
 }
 

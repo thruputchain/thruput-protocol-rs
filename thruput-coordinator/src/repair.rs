@@ -202,6 +202,47 @@ pub struct SignedRepairedBlocks {
     pub repaired_blocks: xdrs::Untrusted<RepairedBlocks>,
 }
 
+// missing consensus value structures (v2)
+// The most values a request asks for, and so the most a reply holds.
+pub const kRepairMaxValues: u32 = 1000;
+
+// Asks for the value at block_height that hashes to value_hash, then its
+// ancestors: max_values in all, from 1 to kRepairMaxValues.
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(ReadXDR, WriteXDR, ConstXDRSize)]
+#[derive(schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[repr(C)]
+pub struct MissingValues {
+    pub block_height: BlockHeight,
+    pub value_hash: ConsensusValueHash,
+    pub max_values: u32,
+}
+
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(ReadXDR, WriteXDR, ConstXDRSize)]
+#[xdr(untrusted)]
+#[derive(schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[repr(C)]
+pub struct SignedMissingValues {
+    pub signer: ValidatorID,
+    pub signature: Signature,
+    pub missing_values: MissingValues,
+}
+
+// Newest first, each the parent of the one before it. Fewer than max_values if
+// the answering node has no more, none if it does not have the first.
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(ReadXDR, WriteXDR, ConstXDRSize)]
+#[xdr(untrusted)]
+#[derive(schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[repr(C)]
+pub struct RepairedValues {
+    pub values: VecM<ConsensusValue, kRepairMaxValues>,
+}
+
 /// Each handler replies with anything that encodes like the reply type.
 /// Implementations can be plain `async fn`s returning a concrete reply type
 /// under `#[allow(refining_impl_trait)]`.
@@ -245,6 +286,15 @@ pub trait Repair_Repair2: Send + Sync {
     ) -> impl ::core::future::Future<
         Output = Result<
             impl xdrs::EncodesAs<RepairedBlocks>,
+            ::thruput_rpc_api::ProgramError,
+        >,
+    > + Send;
+    fn repair_missing_values(
+        &self,
+        arg0: xdrs::Decoded<SignedMissingValues>,
+    ) -> impl ::core::future::Future<
+        Output = Result<
+            impl xdrs::EncodesAs<RepairedValues>,
             ::thruput_rpc_api::ProgramError,
         >,
     > + Send;
@@ -330,6 +380,18 @@ for Repair_Repair2_Dispatcher<__Handler> {
                 let res = self
                     .inner
                     .repair_missing_blocks(args.0)
+                    .await
+                    .map_err(|_| ::thruput_rpc_api::RpcError::SystemError)?;
+                xdrs::txs::encode(&res)
+                    .map_err(|_| ::thruput_rpc_api::RpcError::SystemError)
+            }
+            // repair_missing_values
+            50 => {
+                let args: (xdrs::Decoded<SignedMissingValues>,) = xdrs::txs::decode(data)
+                    .map_err(|_| ::thruput_rpc_api::RpcError::GarbageArguments)?;
+                let res = self
+                    .inner
+                    .repair_missing_values(args.0)
                     .await
                     .map_err(|_| ::thruput_rpc_api::RpcError::SystemError)?;
                 xdrs::txs::encode(&res)
@@ -513,6 +575,40 @@ impl Repair_Repair2_Client {
         };
         unsafe {
             self.handle.send_call_decoded(Self::prog_vers(), 40, call, &mut decode)
+        }
+            .await?;
+        out.ok_or(::thruput_rpc_api::RpcError::SystemError)
+    }
+    // SAFETY: the call future is awaited within this method, so it lives in
+    // this method's future along with `out` and `decode`. Once that is
+    // polled it is pinned, so neither can be freed without the call future
+    // being dropped first. Decoding never blocks.
+    pub async fn repair_missing_values(
+        &self,
+        arg0: &(impl xdrs::EncodesAs<SignedMissingValues> + ?Sized),
+    ) -> Result<xdrs::Decoded<RepairedValues>, ::thruput_rpc_api::RpcError> {
+        let mut call = self.handle.call_buf();
+        call.append_with(|buf| {
+                let mut w = xdrs::txs::buf_writer::BufWriter::from(
+                    ::core::mem::take(buf),
+                );
+                let r = xdrs::write_xdr(&(arg0), &mut w);
+                *buf = w.into();
+                r
+            })
+            .map_err(|_| ::thruput_rpc_api::RpcError::GarbageArguments)?;
+        let mut out = ::core::option::Option::None;
+        let mut decode = |
+            reply: &[u8],
+        | -> ::core::result::Result<(), ::thruput_rpc_api::RpcError> {
+            out = ::core::option::Option::Some(
+                xdrs::txs::decode(reply)
+                    .map_err(|_| ::thruput_rpc_api::RpcError::SystemError)?,
+            );
+            Ok(())
+        };
+        unsafe {
+            self.handle.send_call_decoded(Self::prog_vers(), 50, call, &mut decode)
         }
             .await?;
         out.ok_or(::thruput_rpc_api::RpcError::SystemError)
