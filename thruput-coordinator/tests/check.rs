@@ -10,10 +10,11 @@ use thruput_coordinator::{
     BristleconeSignedQuorumSetSnapshot,
     BristleconeSignedValidatorInfoSnapshot, BristleconeValidatorInfoSnapshot,
     DogwoodDelivery, DogwoodDeliveryEnvelope, DogwoodRoute, Ed25519PublicKey,
-    Ed25519Signature, MissingBlocks, MissingProposal, MlDsa65PublicKey,
-    MlDsa65Signature, Signature, SignedMissingBlocks, SignedMissingProposal,
-    TimePoint, ValidatorID, ValidatorPublicInfo, ValidatorPublicKey,
-    WireBristleconeQuorumSet,
+    Ed25519Signature, MissingBlocks, MissingProposal, MissingValues,
+    MlDsa65PublicKey, MlDsa65Signature, Signature, SignedMissingBlocks,
+    SignedMissingProposal, SignedMissingValues, TimePoint, ValidatorID,
+    ValidatorPublicInfo, ValidatorPublicKey, WireBristleconeQuorumSet,
+    kRepairMaxValues,
 };
 use xdrs::Untrusted;
 
@@ -165,6 +166,49 @@ fn a_request_naming_a_negative_height_is_refused_first() {
     assert_eq!(
         refusal(request(3, &v1), &Known::default()),
         RequestRefused::Caller(SignerRefused::Unknown { signer: v1.id() })
+    );
+}
+
+/// A request for values asks for at least one and at most as many as a reply
+/// holds, checked before its signature.
+#[test]
+fn a_request_for_values_asks_for_what_a_reply_holds() {
+    let (v1, v2) = (Validator::new(1), Validator::new(2));
+    let known = Known::of(&[&v1]);
+    let request = |height, max_values, signer: &Validator| {
+        let missing_values = MissingValues {
+            block_height: thruput_coordinator::BlockHeight::from_blocks(
+                height,
+            ),
+            value_hash: thruput_coordinator::SHA256Hash::from([0; 32]).into(),
+            max_values,
+        };
+        SignedMissingValues {
+            signer: v1.id(),
+            signature: signer.sign(&missing_values),
+            missing_values,
+        }
+    };
+
+    for max_values in [1, kRepairMaxValues] {
+        let request = Untrusted::new(request(3, max_values, &v1));
+        assert!(request.validate(&known).is_ok(), "{max_values}");
+    }
+    for max_values in [0, kRepairMaxValues + 1] {
+        assert_eq!(
+            refusal(request(3, max_values, &v2), &known),
+            RequestRefused::ValueCount { max_values }
+        );
+    }
+    assert_eq!(
+        refusal(request(-1, 1, &v2), &known),
+        RequestRefused::InvalidHeight
+    );
+    assert_eq!(
+        refusal(request(3, 1, &v2), &known),
+        RequestRefused::Caller(SignerRefused::BadSignature {
+            signer: v1.id()
+        })
     );
 }
 
