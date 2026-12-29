@@ -27,7 +27,7 @@ use thruput_node_rpc::{
     SchedEvent_SchedEvent1_Client, SchedExec_SchedExec1,
     SchedExec_SchedExec1_Client, SchedGateway_SchedGateway1,
     SchedGateway_SchedGateway1_Client, SchedGatewayIntroOutcome,
-    SchedGatewaySubmitOutcomeBatch, SchedulerCommitOutcome,
+    SchedGatewaySubmitBatchResult, SchedulerCommitOutcome,
     SchedulerCoord_SchedulerCoord1, SchedulerCoord_SchedulerCoord1_Client,
     SchedulerGetTipResult, SchedulerProposalResult,
     SchedulerTransactionOutcomeBatch, SchedulerValidationInput,
@@ -745,7 +745,7 @@ pub mod sched_gateway {
     pub async fn client_schedgateway_submit_tx_batch(
         c: &S,
         arg0: &(impl EncodesAs<ParallelSignedTransactionBatch> + ?Sized),
-    ) -> Result<SchedGatewaySubmitOutcomeBatch, RpcError> {
+    ) -> Result<SchedGatewaySubmitBatchResult, RpcError> {
         c.schedgateway_submit_tx_batch(arg0).await
     }
     pub async fn client_schedgateway_get_tip(
@@ -782,7 +782,7 @@ pub mod sched_gateway {
     >(
         t: &T,
         arg0: ParallelSignedTransactionBatch,
-    ) -> Result<impl EncodesAs<SchedGatewaySubmitOutcomeBatch>, ProgramError>
+    ) -> Result<impl EncodesAs<SchedGatewaySubmitBatchResult>, ProgramError>
     {
         t.schedgateway_submit_tx_batch(arg0).await
     }
