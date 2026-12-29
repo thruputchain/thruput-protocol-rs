@@ -70,9 +70,9 @@ impl core::fmt::Display for SchedGatewayIntroOutcome {
 // gateway submission request. A rejection must not be cached or reused by
 // TransactionHash: signatures are not part of that hash.
 //
-// A successful RPC returns exactly one outcome per decoded transaction, in
-// submission order. A malformed request or cardinality mismatch is an RPC or
-// protocol error; consumers must not infer partial acceptance from it.
+// A decoded batch returns exactly one outcome per transaction, in submission
+// order. A cardinality mismatch is a protocol error; consumers must not infer
+// partial acceptance from it.
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(ReadXDR, WriteXDR, ConstXDRSize)]
 #[cfg_attr(feature = "serde", serde(transparent))]
@@ -144,6 +144,83 @@ impl core::fmt::Display for SchedGatewaySubmitOutcome {
 
 pub type SchedGatewaySubmitOutcomeBatch = VecM<SchedGatewaySubmitOutcome>;
 
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(ReadXDR, WriteXDR, ConstXDRSize)]
+#[cfg_attr(feature = "serde", serde(transparent))]
+#[derive(schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Copy)]
+#[repr(transparent)]
+pub struct SchedGatewaySubmitBatchOutcome(pub i32);
+
+impl SchedGatewaySubmitBatchOutcome {
+    pub const SchedGatewaySubmitBatchOK: Self = Self(0);
+    // The batch did not decode, so none of its transactions were admitted.
+    pub const SchedGatewaySubmitBatchMalformed: Self = Self(1);
+}
+
+impl From<i32> for SchedGatewaySubmitBatchOutcome {
+    fn from(v: i32) -> Self {
+        Self(v)
+    }
+}
+
+impl xdrs::XDRDiscriminant for SchedGatewaySubmitBatchOutcome {
+    const ENCODING: xdrs::DiscriminantEncoding = xdrs::DiscriminantEncoding::Signed;
+    fn discriminant(&self) -> i32 {
+        self.0
+    }
+    fn from_discriminant(d: i32) -> Self {
+        Self(d)
+    }
+}
+
+#[cfg(feature = "std")]
+impl core::fmt::Display for SchedGatewaySubmitBatchOutcome {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self.0 {
+            x if x == Self::SchedGatewaySubmitBatchOK.0 => {
+                f.write_str("SchedGatewaySubmitBatchOutcome::SchedGatewaySubmitBatchOK")
+            }
+            x if x == Self::SchedGatewaySubmitBatchMalformed.0 => {
+                f.write_str(
+                    "SchedGatewaySubmitBatchOutcome::SchedGatewaySubmitBatchMalformed",
+                )
+            }
+            _ => write!(f, "SchedGatewaySubmitBatchOutcome({})", self.0),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(ReadXDR, WriteXDR, ConstXDRSize)]
+#[xdr(discriminant = "SchedGatewaySubmitBatchOutcome")]
+#[derive(schemars::JsonSchema)]
+#[repr(i32)]
+#[non_exhaustive]
+pub enum SchedGatewaySubmitBatchResult {
+    SchedGatewaySubmitBatchOK {
+        outcomes: SchedGatewaySubmitOutcomeBatch,
+    } = SchedGatewaySubmitBatchOutcome::SchedGatewaySubmitBatchOK.0 as i32,
+    SchedGatewaySubmitBatchMalformed = SchedGatewaySubmitBatchOutcome::SchedGatewaySubmitBatchMalformed
+        .0 as i32,
+}
+
+impl SchedGatewaySubmitBatchResult {
+    #[allow(clippy::match_single_binding)]
+    pub fn outcome(&self) -> SchedGatewaySubmitBatchOutcome {
+        match self {
+            SchedGatewaySubmitBatchResult::SchedGatewaySubmitBatchOK { .. } => {
+                SchedGatewaySubmitBatchOutcome::SchedGatewaySubmitBatchOK
+            }
+            SchedGatewaySubmitBatchResult::SchedGatewaySubmitBatchMalformed => {
+                SchedGatewaySubmitBatchOutcome::SchedGatewaySubmitBatchMalformed
+            }
+        }
+    }
+}
+
 // Number of transactions currently pending in the mempool.
 pub type PendingTxCount = i64;
 
@@ -164,15 +241,15 @@ pub trait SchedGateway_SchedGateway1: Send + Sync {
     > + Send;
     // Submit wallet-originated transactions and return the request-scoped,
     // exact-cardinality admission outcomes described above. A malformed batch
-    // fails at the RPC level because its transactions cannot be identified
-    // reliably. Admission does not imply commitment; clients learn about commit
-    // via getTransactionStatus / getTransactionReceipt polling.
+    // has no per-transaction outcomes because its transactions cannot be
+    // identified reliably. Admission does not imply commitment; clients learn
+    // about commit via getTransactionStatus / getTransactionReceipt polling.
     fn schedgateway_submit_tx_batch(
         &self,
         arg0: xdrs::Decoded<ParallelSignedTransactionBatch>,
     ) -> impl ::core::future::Future<
         Output = Result<
-            impl xdrs::EncodesAs<SchedGatewaySubmitOutcomeBatch>,
+            impl xdrs::EncodesAs<SchedGatewaySubmitBatchResult>,
             ::thruput_rpc_api::ProgramError,
         >,
     > + Send;
@@ -379,7 +456,7 @@ impl SchedGateway_SchedGateway1_Client {
         &self,
         arg0: &(impl xdrs::EncodesAs<ParallelSignedTransactionBatch> + ?Sized),
     ) -> Result<
-        xdrs::Decoded<SchedGatewaySubmitOutcomeBatch>,
+        xdrs::Decoded<SchedGatewaySubmitBatchResult>,
         ::thruput_rpc_api::RpcError,
     > {
         let mut call = self.handle.call_buf();
