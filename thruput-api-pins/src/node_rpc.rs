@@ -13,7 +13,7 @@ use thruput_node_rpc::{
     DBAuth_DBAuth1, DBAuth_DBAuth1_Client, DBAuthIntroResult, DBAuthResult,
     DBAuthResultBatch, DbAddressAuthDataBatchResult, DbBlockResult,
     DbSched_DbSched1, DbSched_DbSched1_Client, DbSchedResult, DbTipResult,
-    EventActivationResult, EventBlockResult, EventCard,
+    EncodedTxEvent, EventActivationResult, EventBlockResult, EventCard,
     EventExecutor_EventExecutor1, EventExecutor_EventExecutor1_Client,
     EventPrepareResult, EventRegistrationSnapshot, EventSched_EventSched1,
     EventSched_EventSched1_Client, ExecCard, ExecProposeBatchResult,
@@ -36,7 +36,6 @@ use thruput_node_rpc::{
 use thruput_rpc_api::{ProgramError, RpcError};
 
 use thruput_trace::db_conflict::TxFailureDiagnostic;
-use thruput_xdr::event::TxEventLog;
 use thruput_xdr::exec_result::ExecResult;
 use thruput_xdr::genesis::GenesisConfiguration;
 use thruput_xdr::header::ProposalContext;
@@ -351,12 +350,10 @@ pub mod event_executor {
         c: &S,
         arg0: &(impl EncodesAs<BlockID> + ?Sized),
         arg1: &(impl EncodesAs<TransactionID> + ?Sized),
-        arg2: &(impl EncodesAs<TxEventLog> + ?Sized),
-        arg3: &(impl EncodesAs<ProposedTransaction> + ?Sized),
-        arg4: &(impl EncodesAs<OutboundMessageBatch> + ?Sized),
+        arg2: &(impl EncodesAs<EncodedTxEvent> + ?Sized),
+        arg3: &(impl EncodesAs<OutboundMessageBatch> + ?Sized),
     ) -> Result<RPCError, RpcError> {
-        c.eventexecutor_emit_event(arg0, arg1, arg2, arg3, arg4)
-            .await
+        c.eventexecutor_emit_event(arg0, arg1, arg2, arg3).await
     }
 
     pub async fn trait_eventexecutor_null<T: EventExecutor_EventExecutor1>(
@@ -395,12 +392,10 @@ pub mod event_executor {
         t: &T,
         arg0: BlockID,
         arg1: TransactionID,
-        arg2: TxEventLog,
-        arg3: ProposedTransaction,
-        arg4: OutboundMessageBatch,
+        arg2: EncodedTxEvent,
+        arg3: OutboundMessageBatch,
     ) -> Result<impl EncodesAs<RPCError>, ProgramError> {
-        t.eventexecutor_emit_event(arg0, arg1, arg2, arg3, arg4)
-            .await
+        t.eventexecutor_emit_event(arg0, arg1, arg2, arg3).await
     }
 }
 
