@@ -16,6 +16,22 @@ use xdrs::*;
 #[cfg(feature = "serde")]
 use ::serde::{Deserialize, Serialize};
 
+/// A transaction's event log and body, already encoded, so the event server
+/// stores and hashes them without decoding them.
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[derive(ReadXDR, WriteXDR, ConstXDRSize)]
+#[derive(schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[repr(C)]
+pub struct EncodedTxEvent {
+    /// XDR(TxEventLog) || XDR(ProposedTransaction).
+    pub pair: BytesM,
+    /// The lengths of the two ends of `pair`, which are what the events hash
+    /// covers: the TxEventLog and the NondeterministicProposalData.
+    pub event_log_length: u32,
+    pub nondeterministic_data_length: u32,
+}
+
 /// Each handler replies with anything that encodes like the reply type.
 /// Implementations can be plain `async fn`s returning a concrete reply type
 /// under `#[allow(refining_impl_trait)]`.
@@ -73,9 +89,8 @@ pub trait EventExecutor_EventExecutor1: Send + Sync {
         &self,
         arg0: xdrs::Decoded<BlockID>,
         arg1: xdrs::Decoded<TransactionID>,
-        arg2: xdrs::Decoded<TxEventLog>,
-        arg3: xdrs::Decoded<ProposedTransaction>,
-        arg4: xdrs::Decoded<OutboundMessageBatch>,
+        arg2: xdrs::Decoded<EncodedTxEvent>,
+        arg3: xdrs::Decoded<OutboundMessageBatch>,
     ) -> impl ::core::future::Future<
         Output = Result<impl xdrs::EncodesAs<RPCError>, ::thruput_rpc_api::ProgramError>,
     > + Send;
@@ -162,14 +177,13 @@ for EventExecutor_EventExecutor1_Dispatcher<__Handler> {
                 let args: (
                     xdrs::Decoded<BlockID>,
                     xdrs::Decoded<TransactionID>,
-                    xdrs::Decoded<TxEventLog>,
-                    xdrs::Decoded<ProposedTransaction>,
+                    xdrs::Decoded<EncodedTxEvent>,
                     xdrs::Decoded<OutboundMessageBatch>,
                 ) = xdrs::txs::decode(data)
                     .map_err(|_| ::thruput_rpc_api::RpcError::GarbageArguments)?;
                 let res = self
                     .inner
-                    .eventexecutor_emit_event(args.0, args.1, args.2, args.3, args.4)
+                    .eventexecutor_emit_event(args.0, args.1, args.2, args.3)
                     .await
                     .map_err(|_| ::thruput_rpc_api::RpcError::SystemError)?;
                 xdrs::txs::encode(&res)
@@ -332,16 +346,15 @@ impl EventExecutor_EventExecutor1_Client {
         &self,
         arg0: &(impl xdrs::EncodesAs<BlockID> + ?Sized),
         arg1: &(impl xdrs::EncodesAs<TransactionID> + ?Sized),
-        arg2: &(impl xdrs::EncodesAs<TxEventLog> + ?Sized),
-        arg3: &(impl xdrs::EncodesAs<ProposedTransaction> + ?Sized),
-        arg4: &(impl xdrs::EncodesAs<OutboundMessageBatch> + ?Sized),
+        arg2: &(impl xdrs::EncodesAs<EncodedTxEvent> + ?Sized),
+        arg3: &(impl xdrs::EncodesAs<OutboundMessageBatch> + ?Sized),
     ) -> Result<xdrs::Decoded<RPCError>, ::thruput_rpc_api::RpcError> {
         let mut call = self.handle.call_buf();
         call.append_with(|buf| {
                 let mut w = xdrs::txs::buf_writer::BufWriter::from(
                     ::core::mem::take(buf),
                 );
-                let r = xdrs::write_xdr(&(arg0, arg1, arg2, arg3, arg4), &mut w);
+                let r = xdrs::write_xdr(&(arg0, arg1, arg2, arg3), &mut w);
                 *buf = w.into();
                 r
             })
