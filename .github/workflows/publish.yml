@@ -132,7 +132,7 @@ jobs:
       # allows any change, so the action skips it without building anything;
       # patch releases (0.y.z) are checked.
       - name: semver check
-        uses: thruputchain/actions/cargo-semver-checks@334358a82e2460e601b6e2734b7f42dc55dbe482
+        uses: thruputchain/actions/cargo-semver-checks@03853c0d1d77375688e5a243392545c8e3f2a6a4
         env:
           # Baselines released before the move to crates.io (v0.61.0 and
           # earlier) put `registry = "thruput"` on their path dependencies,
@@ -153,7 +153,7 @@ jobs:
           cargo check --package thruput-api-pins --locked
 
       - name: Publish dry run
-        uses: thruputchain/actions/cargo-publish-dry-run@334358a82e2460e601b6e2734b7f42dc55dbe482
+        uses: thruputchain/actions/cargo-publish-dry-run@03853c0d1d77375688e5a243392545c8e3f2a6a4
         with:
           packages: ${{ env.PACKAGES }}
           registry-name: crates-io
@@ -164,7 +164,7 @@ jobs:
       # version bump.
       - name: Check release
         id: check
-        uses: thruputchain/actions/crates-io-publish@334358a82e2460e601b6e2734b7f42dc55dbe482
+        uses: thruputchain/actions/crates-io-publish@03853c0d1d77375688e5a243392545c8e3f2a6a4
         with:
           mode: check
           packages: ${{ env.PACKAGES }}
@@ -173,14 +173,14 @@ jobs:
       - name: Tag release
         id: tag
         if: ${{ !inputs.dry-run && steps.check.outputs.release == 'true' }}
-        uses: thruputchain/actions/cargo-release-tag@334358a82e2460e601b6e2734b7f42dc55dbe482
+        uses: thruputchain/actions/cargo-release-tag@03853c0d1d77375688e5a243392545c8e3f2a6a4
         with:
           packages: ${{ env.PACKAGES }}
           github-token: ${{ github.token }}
 
       - name: Publish
         if: ${{ !inputs.dry-run && steps.check.outputs.release == 'true' }}
-        uses: thruputchain/actions/crates-io-publish@334358a82e2460e601b6e2734b7f42dc55dbe482
+        uses: thruputchain/actions/crates-io-publish@03853c0d1d77375688e5a243392545c8e3f2a6a4
         with:
           mode: publish
           packages: ${{ env.PACKAGES }}
